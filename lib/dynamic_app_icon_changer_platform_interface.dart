@@ -1,6 +1,7 @@
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 
-import 'dynamic_app_icon_changer.dart';
+import 'src/protected_component.dart';
+import 'src/schedule_info.dart';
 import 'dynamic_app_icon_changer_method_channel.dart';
 
 /// Platform-agnostic interface for the dynamic_app_icon_changer plugin.

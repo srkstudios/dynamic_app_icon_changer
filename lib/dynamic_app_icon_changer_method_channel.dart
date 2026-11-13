@@ -1,10 +1,14 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
-import 'dynamic_app_icon_changer.dart';
+import 'src/protected_component.dart';
+import 'src/schedule_info.dart';
 import 'dynamic_app_icon_changer_platform_interface.dart';
 
 /// [MethodChannel]-based implementation of [DynamicAppIconChangerPlatform].
 class MethodChannelDynamicAppIconChanger extends DynamicAppIconChangerPlatform {
+  /// The channel used to talk to the native side. Visible for testing.
+  @visibleForTesting
   final methodChannel = const MethodChannel('dynamic_app_icon_changer/methods');
 
   @override

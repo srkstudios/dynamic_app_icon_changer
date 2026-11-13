@@ -1,121 +1,34 @@
+import 'package:flutter/services.dart';
+
 import 'dynamic_app_icon_changer_platform_interface.dart';
+import 'src/dynamic_icon_exception.dart';
+import 'src/protected_component.dart';
+import 'src/schedule_info.dart';
 
-/// Exception thrown when a dynamic-icon operation fails.
-class DynamicIconException implements Exception {
-  DynamicIconException(this.message, {this.code});
-
-  /// Machine-readable error code (e.g. `ICON_NOT_FOUND`).
-  final String? code;
-
-  /// Human-readable description of the error.
-  final String message;
-
-  @override
-  String toString() {
-    if (code != null) {
-      return 'DynamicIconException($code): $message';
-    }
-    return 'DynamicIconException: $message';
-  }
-}
-
-/// The desired enabled state for a protected Android component.
-enum ComponentState {
-  /// The component should be explicitly enabled.
-  enabled,
-
-  /// The component should be explicitly disabled.
-  disabled,
-
-  /// The component should respect its manifest default value.
-  defaultState,
-}
-
-/// Describes an Android component (activity, service, receiver) that should
-/// be protected during icon switches.
-///
-/// When the plugin toggles activity-alias states to change the launcher icon,
-/// it can inadvertently affect the enabled state of other components declared
-/// in the manifest. Registering a component as "protected" tells the plugin
-/// to restore it to [desiredState] after every icon change and during
-/// boot/update recovery.
-class ProtectedComponent {
-  /// The fully-qualified class name of the component.
-  ///
-  /// Example: `'com.moengage.pushbase.activities.PushTracker'`
-  final String className;
-
-  /// The state the component should be restored to after icon changes.
-  final ComponentState desiredState;
-
-  const ProtectedComponent({
-    required this.className,
-    required this.desiredState,
-  });
-
-  /// Serialises this component to a map for platform channel transport.
-  Map<String, dynamic> toMap() => {
-        'className': className,
-        'desiredState': desiredState.name,
-      };
-}
-
-/// Information about an active scheduled icon change.
-class ScheduleInfo {
-  /// The icon name that is (or will be) active during the scheduled window.
-  final String iconName;
-
-  /// When the scheduled icon becomes active. `null` if it started immediately.
-  final DateTime? startAt;
-
-  /// When the icon automatically resets to default.
-  final DateTime endAt;
-
-  /// Whether the scheduled icon is currently active (within the time window).
-  final bool isActive;
-
-  const ScheduleInfo({
-    required this.iconName,
-    this.startAt,
-    required this.endAt,
-    required this.isActive,
-  });
-
-  factory ScheduleInfo.fromMap(Map<String, dynamic> map) {
-    return ScheduleInfo(
-      iconName: map['iconName'] as String,
-      startAt: map['startAtMillis'] != null
-          ? DateTime.fromMillisecondsSinceEpoch(map['startAtMillis'] as int)
-          : null,
-      endAt: DateTime.fromMillisecondsSinceEpoch(map['endAtMillis'] as int),
-      isActive: map['isActive'] as bool,
-    );
-  }
-
-  @override
-  String toString() =>
-      'ScheduleInfo(icon=$iconName, start=$startAt, end=$endAt, active=$isActive)';
-}
+export 'src/dynamic_icon_exception.dart';
+export 'src/protected_component.dart';
+export 'src/schedule_info.dart';
 
 /// Public API for changing app icons at runtime.
 ///
 /// All methods are static and delegate to the registered platform
-/// implementation ([DynamicAppIconChangerPlatform]).
-class DynamicAppIconChanger {
-  DynamicAppIconChanger._();
+/// implementation ([DynamicAppIconChangerPlatform]). Every failure is
+/// surfaced as a [DynamicIconException] whose [DynamicIconException.code]
+/// carries the native error code (e.g. `ICON_CHANGE_FAILED`).
+abstract final class DynamicAppIconChanger {
+  static DynamicAppIconChangerPlatform get _platform =>
+      DynamicAppIconChangerPlatform.instance;
 
   /// Whether the current platform supports alternate icons.
   ///
   /// Returns `true` on iOS 10.3+ and all supported Android versions.
-  static Future<bool> get supportsAlternateIcons {
-    return DynamicAppIconChangerPlatform.instance.supportsAlternateIcons();
-  }
+  static Future<bool> get supportsAlternateIcons =>
+      _guard(_platform.supportsAlternateIcons);
 
   /// The name of the currently active alternate icon, or `null` when the
   /// default icon is in use.
-  static Future<String?> get alternateIconName {
-    return DynamicAppIconChangerPlatform.instance.getAlternateIconName();
-  }
+  static Future<String?> get alternateIconName =>
+      _guard(_platform.getAlternateIconName);
 
   /// Switches the launcher icon to [iconName], or reverts to the default
   /// icon when [iconName] is `null`.
@@ -139,17 +52,14 @@ class DynamicAppIconChanger {
     String? iconName, {
     List<String>? blacklistedBrands,
     bool relaunch = false,
-  }) async {
-    try {
-      await DynamicAppIconChangerPlatform.instance.setAlternateIconName(
-        iconName,
-        blacklistedBrands: blacklistedBrands,
-        relaunch: relaunch,
+  }) =>
+      _guard(
+        () => _platform.setAlternateIconName(
+          iconName,
+          blacklistedBrands: blacklistedBrands,
+          relaunch: relaunch,
+        ),
       );
-    } on Exception catch (e) {
-      throw DynamicIconException(e.toString());
-    }
-  }
 
   /// Schedule an icon change that automatically resets to default.
   ///
@@ -169,7 +79,8 @@ class DynamicAppIconChanger {
   ///
   /// [blacklistedBrands] (Android-only) same as [setAlternateIconName].
   ///
-  /// Throws a [DynamicIconException] if the operation fails.
+  /// Throws a [DynamicIconException] with code `INVALID_SCHEDULE` if [endAt]
+  /// is in the past or before [startAt], or if the operation fails natively.
   ///
   /// Example — Christmas icon from Dec 20 to Dec 26:
   /// ```dart
@@ -197,16 +108,14 @@ class DynamicAppIconChanger {
         code: 'INVALID_SCHEDULE',
       );
     }
-    try {
-      await DynamicAppIconChangerPlatform.instance.scheduleAlternateIcon(
+    await _guard(
+      () => _platform.scheduleAlternateIcon(
         iconName,
         startAt: startAt,
         endAt: endAt,
         blacklistedBrands: blacklistedBrands,
-      );
-    } on Exception catch (e) {
-      throw DynamicIconException(e.toString());
-    }
+      ),
+    );
   }
 
   /// Cancel any active scheduled icon change.
@@ -214,37 +123,26 @@ class DynamicAppIconChanger {
   /// If [resetToDefault] is `true` (the default), the icon is immediately
   /// reverted to the default. If `false`, the current icon stays but the
   /// scheduled reset is cancelled.
-  static Future<void> cancelScheduledIcon({
-    bool resetToDefault = true,
-  }) async {
-    try {
-      await DynamicAppIconChangerPlatform.instance.cancelScheduledIcon(
-        resetToDefault: resetToDefault,
+  static Future<void> cancelScheduledIcon({bool resetToDefault = true}) =>
+      _guard(
+        () => _platform.cancelScheduledIcon(resetToDefault: resetToDefault),
       );
-    } on Exception catch (e) {
-      throw DynamicIconException(e.toString());
-    }
-  }
 
   /// Returns information about the current scheduled icon, or `null` if
   /// no schedule is active.
-  static Future<ScheduleInfo?> get activeSchedule {
-    return DynamicAppIconChangerPlatform.instance.getActiveSchedule();
-  }
+  static Future<ScheduleInfo?> get activeSchedule =>
+      _guard(_platform.getActiveSchedule);
 
   /// Sets the app's badge number (iOS only).
   ///
   /// Pass `0` to clear the badge. On Android this is a no-op.
-  static Future<void> setBadgeNumber(int count) {
-    return DynamicAppIconChangerPlatform.instance.setBadgeNumber(count);
-  }
+  static Future<void> setBadgeNumber(int count) =>
+      _guard(() => _platform.setBadgeNumber(count));
 
   /// Returns the current badge number (iOS only).
   ///
   /// Always returns `0` on Android.
-  static Future<int> get badgeNumber {
-    return DynamicAppIconChangerPlatform.instance.getBadgeNumber();
-  }
+  static Future<int> get badgeNumber => _guard(_platform.getBadgeNumber);
 
   /// Register Android components that should be protected during icon switches.
   ///
@@ -267,8 +165,25 @@ class DynamicAppIconChanger {
   /// ```
   static Future<void> registerProtectedComponents(
     List<ProtectedComponent> components,
-  ) {
-    return DynamicAppIconChangerPlatform.instance
-        .registerProtectedComponents(components);
+  ) =>
+      _guard(() => _platform.registerProtectedComponents(components));
+
+  /// Runs [action] and converts any platform error into a
+  /// [DynamicIconException], preserving the native error code.
+  static Future<T> _guard<T>(Future<T> Function() action) async {
+    try {
+      return await action();
+    } on DynamicIconException {
+      rethrow;
+    } on PlatformException catch (e) {
+      throw DynamicIconException.fromPlatformException(e);
+    } on MissingPluginException catch (e) {
+      throw DynamicIconException(
+        e.message ?? 'No platform implementation found',
+        code: 'UNSUPPORTED_PLATFORM',
+      );
+    } on Exception catch (e) {
+      throw DynamicIconException(e.toString());
+    }
   }
 }

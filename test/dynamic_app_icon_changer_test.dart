@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dynamic_app_icon_changer/dynamic_app_icon_changer.dart';
 import 'package:dynamic_app_icon_changer/dynamic_app_icon_changer_platform_interface.dart';
@@ -7,6 +8,9 @@ import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 class MockDynamicAppIconChangerPlatform
     with MockPlatformInterfaceMixin
     implements DynamicAppIconChangerPlatform {
+  /// When set, [setAlternateIconName] throws this instead of completing.
+  Exception? setIconError;
+
   @override
   Future<bool> supportsAlternateIcons() => Future.value(true);
 
@@ -15,7 +19,9 @@ class MockDynamicAppIconChangerPlatform
 
   @override
   Future<void> setAlternateIconName(String? iconName,
-      {List<String>? blacklistedBrands, bool relaunch = false}) async {}
+      {List<String>? blacklistedBrands, bool relaunch = false}) async {
+    if (setIconError != null) throw setIconError!;
+  }
 
   @override
   Future<void> setBadgeNumber(int count) async {}
@@ -113,6 +119,86 @@ void main() {
     });
   });
 
+  group('error mapping', () {
+    late MockDynamicAppIconChangerPlatform fakePlatform;
+
+    setUp(() {
+      fakePlatform = MockDynamicAppIconChangerPlatform();
+      DynamicAppIconChangerPlatform.instance = fakePlatform;
+    });
+
+    test('PlatformException keeps native code, message and details', () {
+      fakePlatform.setIconError = PlatformException(
+        code: 'ICON_CHANGE_FAILED',
+        message: 'alias not found',
+        details: 'Blue',
+      );
+      expect(
+        DynamicAppIconChanger.setAlternateIconName('Blue'),
+        throwsA(isA<DynamicIconException>()
+            .having((e) => e.code, 'code', 'ICON_CHANGE_FAILED')
+            .having((e) => e.message, 'message', 'alias not found')
+            .having((e) => e.details, 'details', 'Blue')),
+      );
+    });
+
+    test('MissingPluginException maps to UNSUPPORTED_PLATFORM', () {
+      fakePlatform.setIconError = MissingPluginException('nope');
+      expect(
+        DynamicAppIconChanger.setAlternateIconName('Blue'),
+        throwsA(isA<DynamicIconException>()
+            .having((e) => e.code, 'code', 'UNSUPPORTED_PLATFORM')),
+      );
+    });
+
+    test('scheduleAlternateIcon rejects endAt in the past', () {
+      expect(
+        DynamicAppIconChanger.scheduleAlternateIcon(
+          'Blue',
+          endAt: DateTime.now().subtract(const Duration(days: 1)),
+        ),
+        throwsA(isA<DynamicIconException>()
+            .having((e) => e.code, 'code', 'INVALID_SCHEDULE')),
+      );
+    });
+
+    test('scheduleAlternateIcon rejects endAt before startAt', () {
+      final now = DateTime.now();
+      expect(
+        DynamicAppIconChanger.scheduleAlternateIcon(
+          'Blue',
+          startAt: now.add(const Duration(days: 3)),
+          endAt: now.add(const Duration(days: 2)),
+        ),
+        throwsA(isA<DynamicIconException>()
+            .having((e) => e.code, 'code', 'INVALID_SCHEDULE')),
+      );
+    });
+  });
+
+  group('ScheduleInfo', () {
+    test('fromMap/toMap round-trip', () {
+      final info = ScheduleInfo(
+        iconName: 'IconChristmas',
+        startAt: DateTime.fromMillisecondsSinceEpoch(1000),
+        endAt: DateTime.fromMillisecondsSinceEpoch(2000),
+        isActive: true,
+      );
+      expect(ScheduleInfo.fromMap(info.toMap()), info);
+    });
+
+    test('fromMap handles null startAt', () {
+      final info = ScheduleInfo.fromMap(const {
+        'iconName': 'Blue',
+        'startAtMillis': null,
+        'endAtMillis': 5000,
+        'isActive': false,
+      });
+      expect(info.startAt, isNull);
+      expect(info.endAt.millisecondsSinceEpoch, 5000);
+    });
+  });
+
   group('DynamicIconException', () {
     test('toString includes code when present', () {
       final e =
@@ -159,6 +245,17 @@ void main() {
         'className': 'com.example.MyReceiver',
         'desiredState': 'defaultState',
       });
+    });
+  });
+
+  group('ProtectedComponent equality', () {
+    test('equal when fields match', () {
+      const a = ProtectedComponent(
+          className: 'x.Y', desiredState: ComponentState.enabled);
+      const b = ProtectedComponent(
+          className: 'x.Y', desiredState: ComponentState.enabled);
+      expect(a, b);
+      expect(a.hashCode, b.hashCode);
     });
   });
 

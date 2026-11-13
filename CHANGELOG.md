@@ -1,3 +1,19 @@
+## 0.1.0
+
+* **Toolchain**: Upgraded to Flutter 3.50.0 (pinned via FVM in `.fvmrc`) and
+  raised the minimum SDK constraints accordingly.
+* **Breaking – error handling**: Every `DynamicAppIconChanger` method now throws
+  `DynamicIconException` on failure, and the native error code (e.g.
+  `ICON_CHANGE_FAILED`, `SCHEDULE_FAILED`) is preserved in `code`, together with
+  the native `details`. Previously the code was dropped and the message was the
+  stringified `PlatformException`. A missing platform implementation is
+  reported with code `UNSUPPORTED_PLATFORM`.
+* `ProtectedComponent` and `ScheduleInfo` are now immutable value types with
+  `==`/`hashCode`; `ScheduleInfo` gained `toMap()`.
+* Internal: models moved to `lib/src/` (still exported from
+  `package:dynamic_app_icon_changer/dynamic_app_icon_changer.dart`), removed the
+  duplicate Groovy `settings.gradle`, synced the podspec version.
+
 ## 0.0.3
 
 * **Scheduled icon changes**: New `scheduleAlternateIcon()` API lets you set an
