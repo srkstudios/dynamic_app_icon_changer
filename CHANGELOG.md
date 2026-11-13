@@ -1,18 +1,34 @@
 ## 0.1.0
 
-* **Toolchain**: Upgraded to Flutter 3.50.0 (pinned via FVM in `.fvmrc`) and
-  raised the minimum SDK constraints accordingly.
-* **Breaking – error handling**: Every `DynamicAppIconChanger` method now throws
-  `DynamicIconException` on failure, and the native error code (e.g.
-  `ICON_CHANGE_FAILED`, `SCHEDULE_FAILED`) is preserved in `code`, together with
-  the native `details`. Previously the code was dropped and the message was the
-  stringified `PlatformException`. A missing platform implementation is
-  reported with code `UNSUPPORTED_PLATFORM`.
-* `ProtectedComponent` and `ScheduleInfo` are now immutable value types with
+* **Toolchain**: Upgraded to Flutter 3.50.0 / Dart 3.14 (pinned via FVM in
+  `.fvmrc`).
+* **Breaking – error handling**: every `DynamicAppIconChanger` method (not just
+  the mutating ones) now throws `DynamicIconException`, carrying the native
+  `code` and `details`. A missing implementation maps to `UNSUPPORTED_PLATFORM`.
+* `ProtectedComponent` and `ScheduleInfo` are immutable value types with
   `==`/`hashCode`; `ScheduleInfo` gained `toMap()`.
-* Internal: models moved to `lib/src/` (still exported from
-  `package:dynamic_app_icon_changer/dynamic_app_icon_changer.dart`), removed the
-  duplicate Groovy `settings.gradle`, synced the podspec version.
+* Internal: models moved to `lib/src/` (still exported from the main library),
+  removed the duplicate Groovy `settings.gradle`, synced the podspec version.
+
+## 0.0.4
+
+* **Multi-platform support**: macOS (Dock icon), Windows (window/taskbar icon),
+  Linux (window icon), and Web (favicon + title badge) implementations, all with
+  schedule support.
+  * Desktop/web state is persisted and re-applied on the next launch; desktop
+    prefs are namespaced per executable so multiple apps using the plugin don't
+    clobber each other.
+  * Web schedules fire via in-page timers while the page stays open, and favicon
+    paths resolve against the document base href so deep-linked routes work.
+* Errors thrown by `setAlternateIconName` / `scheduleAlternateIcon` /
+  `cancelScheduledIcon` now surface the platform error code via
+  `DynamicIconException.code` (e.g. `ICON_NOT_FOUND`).
+* Android: `getActiveSchedule` now reconciles expired schedules (e.g. after a
+  force-stop cancelled the reset alarm), the plugin manifest declares
+  `SCHEDULE_EXACT_ALARM` for exact scheduling on Android 12+, and
+  `getAlternateIconName` reads the persisted state for deterministic results.
+* iOS: badges are set via `UNUserNotificationCenter.setBadgeCount` on iOS 16+.
+* Raised minimum SDK to Dart 3.3 / Flutter 3.19 (required by `package:web`).
 
 ## 0.0.3
 

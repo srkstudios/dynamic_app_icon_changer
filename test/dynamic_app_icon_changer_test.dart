@@ -8,9 +8,6 @@ import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 class MockDynamicAppIconChangerPlatform
     with MockPlatformInterfaceMixin
     implements DynamicAppIconChangerPlatform {
-  /// When set, [setAlternateIconName] throws this instead of completing.
-  Exception? setIconError;
-
   @override
   Future<bool> supportsAlternateIcons() => Future.value(true);
 
@@ -19,9 +16,7 @@ class MockDynamicAppIconChangerPlatform
 
   @override
   Future<void> setAlternateIconName(String? iconName,
-      {List<String>? blacklistedBrands, bool relaunch = false}) async {
-    if (setIconError != null) throw setIconError!;
-  }
+      {List<String>? blacklistedBrands, bool relaunch = false}) async {}
 
   @override
   Future<void> setBadgeNumber(int count) async {}
@@ -44,6 +39,25 @@ class MockDynamicAppIconChangerPlatform
 
   @override
   Future<ScheduleInfo?> getActiveSchedule() => Future.value(null);
+}
+
+/// Mock platform whose mutating methods fail with a [PlatformException],
+/// mimicking a real method-channel error.
+class ThrowingMockPlatform extends MockDynamicAppIconChangerPlatform {
+  @override
+  Future<void> setAlternateIconName(String? iconName,
+      {List<String>? blacklistedBrands, bool relaunch = false}) {
+    throw PlatformException(
+        code: 'ICON_NOT_FOUND', message: 'No alias named X');
+  }
+
+  @override
+  Future<void> scheduleAlternateIcon(String iconName,
+      {DateTime? startAt,
+      required DateTime endAt,
+      List<String>? blacklistedBrands}) {
+    throw PlatformException(code: 'SCHEDULE_FAILED', message: 'boom');
+  }
 }
 
 void main() {
@@ -119,65 +133,118 @@ void main() {
     });
   });
 
-  group('error mapping', () {
-    late MockDynamicAppIconChangerPlatform fakePlatform;
-
+  group('scheduleAlternateIcon validation', () {
     setUp(() {
-      fakePlatform = MockDynamicAppIconChangerPlatform();
-      DynamicAppIconChangerPlatform.instance = fakePlatform;
+      DynamicAppIconChangerPlatform.instance =
+          MockDynamicAppIconChangerPlatform();
     });
 
-    test('PlatformException keeps native code, message and details', () {
-      fakePlatform.setIconError = PlatformException(
-        code: 'ICON_CHANGE_FAILED',
-        message: 'alias not found',
-        details: 'Blue',
-      );
-      expect(
-        DynamicAppIconChanger.setAlternateIconName('Blue'),
-        throwsA(isA<DynamicIconException>()
-            .having((e) => e.code, 'code', 'ICON_CHANGE_FAILED')
-            .having((e) => e.message, 'message', 'alias not found')
-            .having((e) => e.details, 'details', 'Blue')),
-      );
-    });
-
-    test('MissingPluginException maps to UNSUPPORTED_PLATFORM', () {
-      fakePlatform.setIconError = MissingPluginException('nope');
-      expect(
-        DynamicAppIconChanger.setAlternateIconName('Blue'),
-        throwsA(isA<DynamicIconException>()
-            .having((e) => e.code, 'code', 'UNSUPPORTED_PLATFORM')),
-      );
-    });
-
-    test('scheduleAlternateIcon rejects endAt in the past', () {
-      expect(
+    test('throws INVALID_SCHEDULE when endAt is in the past', () async {
+      await expectLater(
         DynamicAppIconChanger.scheduleAlternateIcon(
-          'Blue',
-          endAt: DateTime.now().subtract(const Duration(days: 1)),
+          'IconBlue',
+          endAt: DateTime.now().subtract(const Duration(hours: 1)),
         ),
         throwsA(isA<DynamicIconException>()
             .having((e) => e.code, 'code', 'INVALID_SCHEDULE')),
       );
     });
 
-    test('scheduleAlternateIcon rejects endAt before startAt', () {
-      final now = DateTime.now();
-      expect(
+    test('throws INVALID_SCHEDULE when endAt is before startAt', () async {
+      final start = DateTime.now().add(const Duration(days: 2));
+      final end = DateTime.now().add(const Duration(days: 1));
+      await expectLater(
         DynamicAppIconChanger.scheduleAlternateIcon(
-          'Blue',
-          startAt: now.add(const Duration(days: 3)),
-          endAt: now.add(const Duration(days: 2)),
+          'IconBlue',
+          startAt: start,
+          endAt: end,
         ),
         throwsA(isA<DynamicIconException>()
             .having((e) => e.code, 'code', 'INVALID_SCHEDULE')),
+      );
+    });
+
+    test('accepts a valid future window', () async {
+      await DynamicAppIconChanger.scheduleAlternateIcon(
+        'IconBlue',
+        startAt: DateTime.now().add(const Duration(hours: 1)),
+        endAt: DateTime.now().add(const Duration(hours: 2)),
+      );
+    });
+  });
+
+  group('PlatformException wrapping', () {
+    setUp(() {
+      DynamicAppIconChangerPlatform.instance = ThrowingMockPlatform();
+    });
+
+    test('setAlternateIconName preserves the platform error code', () async {
+      await expectLater(
+        DynamicAppIconChanger.setAlternateIconName('Missing'),
+        throwsA(isA<DynamicIconException>()
+            .having((e) => e.code, 'code', 'ICON_NOT_FOUND')
+            .having((e) => e.message, 'message', 'No alias named X')),
+      );
+    });
+
+    test('scheduleAlternateIcon preserves the platform error code', () async {
+      await expectLater(
+        DynamicAppIconChanger.scheduleAlternateIcon(
+          'IconBlue',
+          endAt: DateTime.now().add(const Duration(hours: 1)),
+        ),
+        throwsA(isA<DynamicIconException>()
+            .having((e) => e.code, 'code', 'SCHEDULE_FAILED')),
       );
     });
   });
 
   group('ScheduleInfo', () {
-    test('fromMap/toMap round-trip', () {
+    test('fromMap parses a full schedule', () {
+      final info = ScheduleInfo.fromMap({
+        'iconName': 'IconBlue',
+        'startAtMillis': 1000,
+        'endAtMillis': 2000,
+        'isActive': true,
+      });
+      expect(info.iconName, 'IconBlue');
+      expect(info.startAt, DateTime.fromMillisecondsSinceEpoch(1000));
+      expect(info.endAt, DateTime.fromMillisecondsSinceEpoch(2000));
+      expect(info.isActive, true);
+    });
+
+    test('fromMap handles a null startAtMillis', () {
+      final info = ScheduleInfo.fromMap({
+        'iconName': 'IconGreen',
+        'startAtMillis': null,
+        'endAtMillis': 5000,
+        'isActive': false,
+      });
+      expect(info.startAt, isNull);
+      expect(info.endAt, DateTime.fromMillisecondsSinceEpoch(5000));
+      expect(info.isActive, false);
+    });
+  });
+
+  group('extra error mapping', () {
+    test('every getter is wrapped too', () async {
+      DynamicAppIconChangerPlatform.instance = _GetterThrowingPlatform();
+      await expectLater(
+        DynamicAppIconChanger.alternateIconName,
+        throwsA(isA<DynamicIconException>()
+            .having((e) => e.code, 'code', 'READ_FAILED')
+            .having((e) => e.details, 'details', 42)),
+      );
+      await expectLater(
+        DynamicAppIconChanger.badgeNumber,
+        throwsA(isA<DynamicIconException>()
+            .having((e) => e.code, 'code', 'UNSUPPORTED_PLATFORM')),
+      );
+    });
+  });
+
+  group('value semantics', () {
+    test('ScheduleInfo fromMap/toMap round-trip', () {
       final info = ScheduleInfo(
         iconName: 'IconChristmas',
         startAt: DateTime.fromMillisecondsSinceEpoch(1000),
@@ -187,15 +254,13 @@ void main() {
       expect(ScheduleInfo.fromMap(info.toMap()), info);
     });
 
-    test('fromMap handles null startAt', () {
-      final info = ScheduleInfo.fromMap(const {
-        'iconName': 'Blue',
-        'startAtMillis': null,
-        'endAtMillis': 5000,
-        'isActive': false,
-      });
-      expect(info.startAt, isNull);
-      expect(info.endAt.millisecondsSinceEpoch, 5000);
+    test('ProtectedComponent equality', () {
+      const a = ProtectedComponent(
+          className: 'x.Y', desiredState: ComponentState.enabled);
+      const b = ProtectedComponent(
+          className: 'x.Y', desiredState: ComponentState.enabled);
+      expect(a, b);
+      expect(a.hashCode, b.hashCode);
     });
   });
 
@@ -248,17 +313,6 @@ void main() {
     });
   });
 
-  group('ProtectedComponent equality', () {
-    test('equal when fields match', () {
-      const a = ProtectedComponent(
-          className: 'x.Y', desiredState: ComponentState.enabled);
-      const b = ProtectedComponent(
-          className: 'x.Y', desiredState: ComponentState.enabled);
-      expect(a, b);
-      expect(a.hashCode, b.hashCode);
-    });
-  });
-
   group('ComponentState', () {
     test('has all expected values', () {
       expect(ComponentState.values, hasLength(3));
@@ -270,4 +324,14 @@ void main() {
           contains(ComponentState.defaultState));
     });
   });
+}
+
+class _GetterThrowingPlatform extends MockDynamicAppIconChangerPlatform {
+  @override
+  Future<String?> getAlternateIconName() =>
+      Future.error(PlatformException(code: 'READ_FAILED', details: 42));
+
+  @override
+  Future<int> getBadgeNumber() =>
+      Future.error(MissingPluginException('no impl'));
 }
