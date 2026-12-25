@@ -40,6 +40,8 @@ version. The Dart methods you already call keep their names and parameters; see
 * **Breaking**: minimums raised to Flutter 3.35.6 / Dart 3.9 (required by
   `jni_flutter`), iOS 15, macOS 12. Developed on Flutter 3.50.0 (`.fvmrc`).
 * Fixes:
+  * Android: release builds no longer show two launcher icons after an app
+    update. The default alias is now re-enabled on update in debug builds only.
   * Windows: the icon is now set on the top-level window (it was sent to the
     Flutter child view, so the taskbar icon never changed), and a missing
     `.ico` reports `ICON_NOT_FOUND` instead of silently succeeding.

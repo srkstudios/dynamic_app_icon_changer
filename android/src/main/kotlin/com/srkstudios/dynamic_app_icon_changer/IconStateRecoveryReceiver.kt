@@ -5,6 +5,7 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.os.Build
 import android.util.Log
 
@@ -16,16 +17,10 @@ import android.util.Log
  * checks/applies any active schedule, and re-registers schedule alarms
  * (since alarms are lost on reboot).
  *
- * On MY_PACKAGE_REPLACED: runs full recovery AND additionally enables the
- * manifest-default alias. This is critical because `flutter run` and `adb am
- * start` resolve the launch component from the manifest at build time —
- * they always target the default alias (the one with `android:enabled="true"`).
- * If that alias was disabled at runtime (because the user switched icons),
- * the launch fails with "Activity class does not exist". By re-enabling the
- * default alias after every install, the launch command succeeds. The Flutter
- * engine-attach recovery immediately narrows it back to the correct single
- * active alias when the app starts, so the brief window of two enabled aliases
- * is invisible to the user.
+ * On MY_PACKAGE_REPLACED: runs full recovery. In debuggable builds only, it
+ * also enables the manifest-default alias, because `flutter run` and `adb am
+ * start` always launch that alias and fail if it is disabled. This leaves two
+ * icons in the launcher until the app is opened, so release builds skip it.
  *
  * Has zero Flutter dependencies and runs before the engine starts.
  */
@@ -33,6 +28,10 @@ class IconStateRecoveryReceiver : BroadcastReceiver() {
 
     companion object {
         private const val TAG = "DynIconRecovery"
+
+        internal fun shouldEnableDefaultAlias(action: String?, appFlags: Int): Boolean =
+            action == Intent.ACTION_MY_PACKAGE_REPLACED &&
+                appFlags and ApplicationInfo.FLAG_DEBUGGABLE != 0
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -50,9 +49,8 @@ class IconStateRecoveryReceiver : BroadcastReceiver() {
             // (this also calls checkAndApplySchedule internally)
             IconStateManager.recover(context)
 
-            if (action == Intent.ACTION_MY_PACKAGE_REPLACED) {
-                // After app install/update, also enable the default alias so that
-                // flutter run / adb am start can launch the app successfully.
+            if (shouldEnableDefaultAlias(action, context.applicationInfo.flags)) {
+                // Lets flutter run / adb am start launch the app after an install.
                 IconStateManager.enableDefaultAlias(context)
             }
 

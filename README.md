@@ -161,7 +161,7 @@ Follow these rules:
 
 | Rule | What breaks if you skip it |
 |------|---------------------------|
-| `MainActivity` has **no** `LAUNCHER` intent-filter | `flutter run` / `adb am start .MainActivity` fails after any icon switch |
+| `MainActivity` has **no** `LAUNCHER` intent-filter | `flutter run` / `adb am start .MainActivity` fails after any icon switch, and a second icon stays in the launcher |
 | Each alias targets the plugin's `IconEntryActivity` | Icons still switch, but Android closes the app's open screens when the icon changes |
 | Default alias has `android:enabled="true"` | Plugin can't identify or restore the default icon |
 | All other aliases have `android:enabled="false"` | Multiple launcher icons appear simultaneously |
@@ -454,7 +454,7 @@ await DynamicAppIconChanger.cancelScheduledIcon(resetToDefault: false);
 3. `AlarmManager` fires `ACTION_SCHEDULE_START` → icon changes (Android)
 4. `AlarmManager` fires `ACTION_SCHEDULE_END` → icon resets to default
 5. On reboot → `IconStateRecoveryReceiver` re-registers alarms and checks for expired schedules
-6. On app update → recovery runs + default alias re-enabled for `flutter run`
+6. On app update → recovery runs (debug builds also re-enable the default alias for `flutter run`)
 
 Only one schedule can be active at a time. Calling `scheduleAlternateIcon()` again replaces any existing schedule.
 
@@ -489,7 +489,7 @@ Call this once at app startup (e.g., in your `main()` or root widget's `initStat
 |---------|-------------|
 | Every icon switch | Protected components are restored immediately after alias toggle |
 | Device reboot | `IconStateRecoveryReceiver` restores all states (auto-registered via manifest merger) |
-| App update | Same receiver triggers on `MY_PACKAGE_REPLACED` |
+| App update | Same receiver triggers on `MY_PACKAGE_REPLACED` (debug builds also re-enable the default alias) |
 | Flutter engine attach | Recovery runs as a safety net on every app launch |
 
 ### ComponentState values
@@ -511,7 +511,7 @@ The plugin includes a multi-layered recovery system that runs automatically:
 1. **After every icon switch** — re-enables `MainActivity`, restores protected components
 2. **On Flutter engine attach** — runs a full state reconciliation from persisted SharedPreferences, checks active schedules
 3. **On `BOOT_COMPLETED`** — `IconStateRecoveryReceiver` restores alias states + protected components, re-registers schedule alarms (lost on reboot), checks for expired schedules
-4. **On `MY_PACKAGE_REPLACED`** — same receiver handles app updates + re-enables default alias for `flutter run` compatibility
+4. **On `MY_PACKAGE_REPLACED`** — same receiver handles app updates. In debug builds only, it also re-enables the default alias so `flutter run` works (see [Troubleshooting](#troubleshooting))
 
 The recovery receiver has **zero Flutter dependencies** and runs before the Flutter engine starts. No manual manifest changes or receiver registration needed in consuming apps.
 
@@ -604,13 +604,19 @@ After switching icons, `flutter run` fails with:
 Error: Activity class {com.example.app/com.example.app.MainActivity} does not exist.
 ```
 
-**Fix:** `MainActivity` must have **no LAUNCHER intent-filter** and must never be disabled. Follow the manifest setup above. The plugin automatically re-enables the default alias on `MY_PACKAGE_REPLACED` (triggered by every `flutter run` install) to prevent this error.
+**Fix:** `MainActivity` must have **no LAUNCHER intent-filter** and must never be disabled. Follow the manifest setup above. In debug builds only, the plugin re-enables the default alias on `MY_PACKAGE_REPLACED` (triggered by every `flutter run` install) to prevent this error. After an icon switch, `flutter run --release` or `--profile` may fail to open the app; in that case, tap its icon.
 
 If you're already in this state, re-enable it manually:
 
 ```bash
 adb shell pm enable com.your.package/.MainActivity
 ```
+
+### Two app icons appear (Android)
+
+- `MainActivity` still has a `LAUNCHER` intent-filter.
+- More than one alias has `android:enabled="true"`.
+- Version 0.0.x showed both icons after an app update until the app was opened (fixed in 1.0.0).
 
 ### The app closes when the icon changes (Android)
 

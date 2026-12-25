@@ -77,10 +77,10 @@ internal object IconStateManager {
     /**
      * Ensures the manifest-default alias is enabled.
      *
-     * This is called on MY_PACKAGE_REPLACED so that `flutter run` / `adb am start`
-     * can always launch the app via the default alias resolved from the manifest.
-     * The Flutter engine-attach recovery immediately narrows it back to the correct single
-     * active alias when the app starts.
+     * Called on MY_PACKAGE_REPLACED in debuggable builds only, so that
+     * `flutter run` / `adb am start` can launch the app via the default alias.
+     * The launcher shows both icons until engine-attach recovery runs when the
+     * app is opened.
      */
     fun enableDefaultAlias(context: Context) {
         val defaultAlias = getDefaultAlias(context) ?: return
