@@ -1,18 +1,22 @@
 name: dynamic_app_icon_changer
-description: A Flutter plugin for changing app icons dynamically at runtime. Supports Android, iOS, macOS, Windows, Linux, and Web with scheduled icons, relaunch support, state recovery, and protected components.
-version: 0.1.0
+description: Change app icons at runtime on Android, iOS, macOS, Windows, Linux and Web, with scheduled icons. Uses JNI and dart:ffi instead of platform channels.
+version: 1.0.0
 homepage: https://github.com/srkstudios/dynamic_app_icon_changer
 
 environment:
-  # package:web ^1.0.0 requires Dart 3.3 (Flutter 3.19).
-  sdk: ^3.3.0
-  flutter: '>=3.19.0'
+  # jni_flutter (Android JNI bridge) requires Flutter 3.35.6 / Dart 3.9.
+  # Developed and tested with Flutter 3.50.0 (see .fvmrc).
+  sdk: ^3.9.0
+  flutter: '>=3.35.6'
 
 dependencies:
+  ffi: ^2.2.0
   flutter:
     sdk: flutter
   flutter_web_plugins:
     sdk: flutter
+  jni: ^1.1.2
+  jni_flutter: ^1.0.4+1
   plugin_platform_interface: ^2.0.2
   web: ^1.0.0
 
@@ -20,21 +24,37 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^5.0.0
+  jnigen: ^1.0.1
 
 flutter:
   plugin:
     platforms:
+      # Android: Dart -> Kotlin over JNI (package:jni + jnigen bindings).
       android:
         package: com.srkstudios.dynamic_app_icon_changer
         pluginClass: DynamicAppIconChangerPlugin
+        dartPluginClass: DynamicAppIconChangerAndroid
+        dartFileName: src/android/dynamic_app_icon_changer_android.dart
+      # iOS, macOS, Windows, Linux: Dart -> native over dart:ffi (C ABI in src/).
       ios:
         pluginClass: DynamicAppIconChangerPlugin
+        dartPluginClass: DynamicAppIconChangerFfi
+        dartFileName: src/ffi/dynamic_app_icon_changer_ffi.dart
+        sharedDarwinSource: true
       macos:
         pluginClass: DynamicAppIconChangerPlugin
+        dartPluginClass: DynamicAppIconChangerFfi
+        dartFileName: src/ffi/dynamic_app_icon_changer_ffi.dart
+        sharedDarwinSource: true
       windows:
         pluginClass: DynamicAppIconChangerPluginCApi
+        dartPluginClass: DynamicAppIconChangerFfi
+        dartFileName: src/ffi/dynamic_app_icon_changer_ffi.dart
       linux:
         pluginClass: DynamicAppIconChangerPlugin
+        dartPluginClass: DynamicAppIconChangerFfi
+        dartFileName: src/ffi/dynamic_app_icon_changer_ffi.dart
+      # Web: dart:js_interop via package:web.
       web:
         pluginClass: DynamicAppIconChangerWeb
         fileName: dynamic_app_icon_changer_web.dart

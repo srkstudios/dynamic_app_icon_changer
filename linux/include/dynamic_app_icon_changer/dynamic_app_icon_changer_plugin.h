@@ -11,6 +11,11 @@ G_BEGIN_DECLS
 #define FLUTTER_PLUGIN_EXPORT
 #endif
 
+typedef struct _DynamicAppIconChangerPlugin DynamicAppIconChangerPlugin;
+typedef struct {
+  GObjectClass parent_class;
+} DynamicAppIconChangerPluginClass;
+
 FLUTTER_PLUGIN_EXPORT GType dynamic_app_icon_changer_plugin_get_type();
 
 FLUTTER_PLUGIN_EXPORT void dynamic_app_icon_changer_plugin_register_with_registrar(

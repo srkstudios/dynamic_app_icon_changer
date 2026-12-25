@@ -112,10 +112,10 @@ class DynamicAppIconChangerWeb extends DynamicAppIconChangerPlatform {
     final endMillis = int.tryParse(_getStorage(_scheduleEndKey) ?? '') ?? 0;
     if (endMillis == 0) return null;
 
-    final startMillis =
-        int.tryParse(_getStorage(_scheduleStartKey) ?? '') ?? 0;
+    final startMillis = int.tryParse(_getStorage(_scheduleStartKey) ?? '') ?? 0;
     final now = DateTime.now().millisecondsSinceEpoch;
-    final isActive = (startMillis == 0 || now >= startMillis) && now < endMillis;
+    final isActive =
+        (startMillis == 0 || now >= startMillis) && now < endMillis;
 
     return ScheduleInfo(
       iconName: iconName,
@@ -164,8 +164,7 @@ class DynamicAppIconChangerWeb extends DynamicAppIconChangerPlatform {
     final endMillis = int.tryParse(_getStorage(_scheduleEndKey) ?? '') ?? 0;
     if (endMillis == 0) return;
 
-    final startMillis =
-        int.tryParse(_getStorage(_scheduleStartKey) ?? '') ?? 0;
+    final startMillis = int.tryParse(_getStorage(_scheduleStartKey) ?? '') ?? 0;
     final now = DateTime.now().millisecondsSinceEpoch;
 
     if (now >= endMillis) {
@@ -198,8 +197,7 @@ class DynamicAppIconChangerWeb extends DynamicAppIconChangerPlatform {
     final endMillis = int.tryParse(_getStorage(_scheduleEndKey) ?? '') ?? 0;
     if (endMillis == 0) return;
 
-    final startMillis =
-        int.tryParse(_getStorage(_scheduleStartKey) ?? '') ?? 0;
+    final startMillis = int.tryParse(_getStorage(_scheduleStartKey) ?? '') ?? 0;
     final now = DateTime.now().millisecondsSinceEpoch;
 
     if (startMillis > now) {
@@ -229,8 +227,7 @@ class DynamicAppIconChangerWeb extends DynamicAppIconChangerPlatform {
   void _setFavicon(String href) {
     // Resolve against the document base URI so the favicon path works on
     // deep-linked routes (e.g. /settings/profile with a path URL strategy).
-    final resolved =
-        Uri.parse(web.document.baseURI).resolve(href).toString();
+    final resolved = Uri.parse(web.document.baseURI).resolve(href).toString();
 
     // Find existing link[rel=icon] or create one
     final links = web.document.querySelectorAll('link[rel="icon"]');
@@ -247,8 +244,9 @@ class DynamicAppIconChangerWeb extends DynamicAppIconChangerPlatform {
     }
 
     // Also update shortcut icon if present
-    final shortcutLinks =
-        web.document.querySelectorAll('link[rel="shortcut icon"]');
+    final shortcutLinks = web.document.querySelectorAll(
+      'link[rel="shortcut icon"]',
+    );
     for (var i = 0; i < shortcutLinks.length; i++) {
       final link = shortcutLinks.item(i)! as web.HTMLLinkElement;
       link.href = resolved;

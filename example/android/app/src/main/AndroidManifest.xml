@@ -11,21 +11,14 @@
             icon alias is currently active.
         -->
         <!--
-            launchMode="singleTask" + no taskAffinity (defaults to package name):
-              Activity-aliases inherit BOTH from their targetActivity. With singleTask,
-              when any alias is tapped Android finds the existing task by package-name
-              affinity and brings it to the foreground — no new instance is created.
-
-            Why NOT singleTop + taskAffinity="":
-              taskAffinity="" means the task has no affinity, so Android cannot find it
-              when a newly-enabled alias is tapped. singleTop only helps when the
-              activity is already at the top of an identifiable task. Combined, they
-              always spawn a fresh task (new app instance) after every icon switch.
+            The aliases below target the plugin's IconEntryActivity, which opens
+            MainActivity by its own name. Changing the icon then leaves the open
+            screens alone.
         -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:launchMode="singleTask"
+            android:launchMode="singleTop"
             android:theme="@style/LaunchTheme"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
             android:hardwareAccelerated="true"
@@ -52,7 +45,7 @@
             android:exported="true"
             android:icon="@mipmap/ic_launcher"
             android:label="dynamic_app_icon_example"
-            android:targetActivity=".MainActivity">
+            android:targetActivity="com.srkstudios.dynamic_app_icon_changer.IconEntryActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
@@ -72,7 +65,7 @@
             android:exported="true"
             android:icon="@mipmap/ic_launcher_blue"
             android:label="dynamic_app_icon_example"
-            android:targetActivity=".MainActivity">
+            android:targetActivity="com.srkstudios.dynamic_app_icon_changer.IconEntryActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
@@ -86,7 +79,7 @@
             android:exported="true"
             android:icon="@mipmap/ic_launcher_green"
             android:label="dynamic_app_icon_example"
-            android:targetActivity=".MainActivity">
+            android:targetActivity="com.srkstudios.dynamic_app_icon_changer.IconEntryActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>

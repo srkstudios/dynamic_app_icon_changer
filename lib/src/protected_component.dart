@@ -37,9 +37,9 @@ class ProtectedComponent {
 
   /// Serialises this component to a map for platform channel transport.
   Map<String, Object?> toMap() => {
-        'className': className,
-        'desiredState': desiredState.name,
-      };
+    'className': className,
+    'desiredState': desiredState.name,
+  };
 
   @override
   bool operator ==(Object other) =>

@@ -2,39 +2,44 @@ import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 
 import 'src/protected_component.dart';
 import 'src/schedule_info.dart';
-import 'dynamic_app_icon_changer_method_channel.dart';
 
 /// Platform-agnostic interface for the dynamic_app_icon_changer plugin.
 ///
-/// Platform-specific implementations should extend this class rather than
-/// implement it directly, so that new methods can be added without breaking
-/// existing implementations.  See [PlatformInterface] for details.
+/// Each platform registers its implementation at startup through Flutter's
+/// Dart plugin registrant:
+///
+/// | Platform | Implementation | Bridge |
+/// |---|---|---|
+/// | Android | `DynamicAppIconChangerAndroid` | JNI (`package:jni`, jnigen) |
+/// | iOS, macOS, Windows, Linux | `DynamicAppIconChangerFfi` | `dart:ffi` C ABI |
+/// | Web | `DynamicAppIconChangerWeb` | `dart:js_interop` (`package:web`) |
+///
+/// Implementations should extend this class rather than implement it, so new
+/// methods can be added without breaking them (see [PlatformInterface]).
 abstract class DynamicAppIconChangerPlatform extends PlatformInterface {
   DynamicAppIconChangerPlatform() : super(token: _token);
 
   static final Object _token = Object();
 
-  static DynamicAppIconChangerPlatform _instance =
-      MethodChannelDynamicAppIconChanger();
+  static DynamicAppIconChangerPlatform _instance = _PlaceholderImplementation();
 
   /// The currently registered platform implementation.
   static DynamicAppIconChangerPlatform get instance => _instance;
 
   /// Registers a new platform implementation.
-  ///
-  /// Must be called before any plugin method is used (usually in the
-  /// platform-specific plugin class).
   static set instance(DynamicAppIconChangerPlatform instance) {
     PlatformInterface.verifyToken(instance, _token);
     _instance = instance;
   }
 
   /// Whether alternate icons are supported on this platform.
-  Future<bool> supportsAlternateIcons();
+  Future<bool> supportsAlternateIcons() =>
+      _unimplemented('supportsAlternateIcons');
 
   /// Returns the name of the currently active alternate icon, or `null`
   /// if the default icon is active.
-  Future<String?> getAlternateIconName();
+  Future<String?> getAlternateIconName() =>
+      _unimplemented('getAlternateIconName');
 
   /// Changes the launcher icon.
   ///
@@ -46,7 +51,7 @@ abstract class DynamicAppIconChangerPlatform extends PlatformInterface {
     String? iconName, {
     List<String>? blacklistedBrands,
     bool relaunch = false,
-  });
+  }) => _unimplemented('setAlternateIconName');
 
   /// Schedule an icon change with automatic reset to default at [endAt].
   ///
@@ -56,21 +61,33 @@ abstract class DynamicAppIconChangerPlatform extends PlatformInterface {
     DateTime? startAt,
     required DateTime endAt,
     List<String>? blacklistedBrands,
-  });
+  }) => _unimplemented('scheduleAlternateIcon');
 
   /// Cancel any active scheduled icon change.
-  Future<void> cancelScheduledIcon({bool resetToDefault = true});
+  Future<void> cancelScheduledIcon({bool resetToDefault = true}) =>
+      _unimplemented('cancelScheduledIcon');
 
   /// Returns info about the current schedule, or `null` if none is active.
-  Future<ScheduleInfo?> getActiveSchedule();
+  Future<ScheduleInfo?> getActiveSchedule() =>
+      _unimplemented('getActiveSchedule');
 
-  /// Sets the app badge number (iOS only; no-op on Android).
-  Future<void> setBadgeNumber(int count);
+  /// Sets the app badge number (iOS/macOS; no-op elsewhere).
+  Future<void> setBadgeNumber(int count) => _unimplemented('setBadgeNumber');
 
-  /// Returns the current badge number (always 0 on Android).
-  Future<int> getBadgeNumber();
+  /// Returns the current badge number (0 where unsupported).
+  Future<int> getBadgeNumber() => _unimplemented('getBadgeNumber');
 
   /// Registers Android components that should be protected during icon
-  /// switches. No-op on iOS.
-  Future<void> registerProtectedComponents(List<ProtectedComponent> components);
+  /// switches. No-op on other platforms.
+  Future<void> registerProtectedComponents(
+    List<ProtectedComponent> components,
+  ) => _unimplemented('registerProtectedComponents');
+
+  Never _unimplemented(String method) => throw UnimplementedError(
+    '$method() has not been implemented on this platform.',
+  );
 }
+
+/// Used until a platform implementation registers (e.g. in unit tests or on
+/// an unsupported platform). Every call throws [UnimplementedError].
+class _PlaceholderImplementation extends DynamicAppIconChangerPlatform {}

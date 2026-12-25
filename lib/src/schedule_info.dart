@@ -37,11 +37,11 @@ class ScheduleInfo {
 
   /// Serialises this schedule using the same keys as [ScheduleInfo.fromMap].
   Map<String, Object?> toMap() => {
-        'iconName': iconName,
-        'startAtMillis': startAt?.millisecondsSinceEpoch,
-        'endAtMillis': endAt.millisecondsSinceEpoch,
-        'isActive': isActive,
-      };
+    'iconName': iconName,
+    'startAtMillis': startAt?.millisecondsSinceEpoch,
+    'endAtMillis': endAt.millisecondsSinceEpoch,
+    'isActive': isActive,
+  };
 
   @override
   bool operator ==(Object other) =>

@@ -1,14 +1,62 @@
-## 0.1.0
+## 1.0.0
 
-* **Toolchain**: Upgraded to Flutter 3.50.0 / Dart 3.14 (pinned via FVM in
-  `.fvmrc`).
-* **Breaking – error handling**: every `DynamicAppIconChanger` method (not just
-  the mutating ones) now throws `DynamicIconException`, carrying the native
-  `code` and `details`. A missing implementation maps to `UNSUPPORTED_PLATFORM`.
+First stable release. From here on, breaking changes only come with a new major
+version. The Dart methods you already call keep their names and parameters; see
+[Upgrading from 0.0.x](README.md#upgrading-from-00x) for what to check.
+
+* **Android – other screens and components are left alone**:
+  * Only the app's own launcher aliases are toggled; aliases added by
+    libraries (e.g. LeakCanary) are ignored, and saved alias names are
+    refreshed on engine attach.
+  * New `IconEntryActivity`: point each alias at it so that changing the icon
+    keeps the app open. Without it icons still switch, but Android closes the
+    app's open screens. `MainActivity`'s `launchMode` does not need to change.
+  * Optional `com.srkstudios.dynamic_app_icon_changer.MAIN_ACTIVITY` meta-data,
+    needed only if the plugin cannot find your main activity.
+  * `relaunch` restarts `MainActivity` immediately (the delayed launch was
+    blocked by Android, so the app did not reopen), and is skipped when other
+    screens are open.
+* **New – boxed logs**: set `DynamicAppIconChanger.onLog = DynamicIconLogs.boxed`
+  to see each change and failure in the console, coloured by level, with a
+  suggested fix for common errors. `DynamicIconLogs.plain` prints without
+  colour. Off by default; pass your own function to use another logger.
+* **No more platform channels.** Dart now calls native code directly:
+  * **Android**: JNI via `package:jni` / `jni_flutter`, with bindings generated
+    by `jnigen` (`tool/jnigen.dart`) for the new `DynamicIconBridge` Kotlin API.
+    Native errors arrive as a typed `DynamicIconError` and keep their code.
+  * **iOS / macOS**: `dart:ffi` into `@_cdecl` Swift functions. Both platforms
+    now share one `darwin/` source (`sharedDarwinSource`), with Swift Package
+    Manager and CocoaPods support.
+  * **Windows / Linux**: `dart:ffi` into a C ABI (`src/dynamic_app_icon_changer_ffi.h`)
+    implemented once in a shared C++ core (`src/desktop_icon_core.cc`).
+  * **Web**: unchanged, `dart:js_interop` via `package:web`.
+  * Each platform registers through `dartPluginClass`; web builds never import
+    `dart:ffi` or `jni`.
+* **Breaking – error handling**: every `DynamicAppIconChanger` method throws
+  `DynamicIconException` with the native `code` (and `details` when present).
+  Unregistered platforms report `UNSUPPORTED_PLATFORM`.
+* **Breaking**: removed `MethodChannelDynamicAppIconChanger`
+  (`dynamic_app_icon_changer_method_channel.dart`).
+* **Breaking**: minimums raised to Flutter 3.35.6 / Dart 3.9 (required by
+  `jni_flutter`), iOS 15, macOS 12. Developed on Flutter 3.50.0 (`.fvmrc`).
+* Fixes:
+  * Windows: the icon is now set on the top-level window (it was sent to the
+    Flutter child view, so the taskbar icon never changed), and a missing
+    `.ico` reports `ICON_NOT_FOUND` instead of silently succeeding.
+  * Windows: a saved icon is shown again after the app restarts (it was applied
+    before the app's window was ready).
+  * Linux: restored the GObject class typedefs the plugin header needs to
+    compile; GTK calls are marshalled onto the main loop; a missing image
+    reports `ICON_NOT_FOUND`.
+  * iOS/macOS privacy manifest now declares the `UserDefaults` required-reason
+    API (`CA92.1`).
 * `ProtectedComponent` and `ScheduleInfo` are immutable value types with
   `==`/`hashCode`; `ScheduleInfo` gained `toMap()`.
-* Internal: models moved to `lib/src/` (still exported from the main library),
-  removed the duplicate Groovy `settings.gradle`, synced the podspec version.
+* Android: the plugin applies the Kotlin Gradle plugin only when the app's
+  Android Gradle Plugin (AGP) does not compile Kotlin itself, so it is set up
+  for both AGP 8 and AGP 9 apps.
+* Example app: Android toolchain on the Flutter 3.50 template versions
+  (Gradle 9.5.0, AGP 9.3.1, Kotlin 2.4.20), desktop icon assets added.
 
 ## 0.0.4
 

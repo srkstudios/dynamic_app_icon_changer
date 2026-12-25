@@ -7,7 +7,11 @@ class DynamicIconException implements Exception {
   /// Creates a [DynamicIconException] from a native [PlatformException],
   /// preserving its error [code] (e.g. `ICON_NOT_FOUND`) and [details].
   factory DynamicIconException.fromPlatformException(PlatformException e) =>
-      DynamicIconException(e.message ?? e.code, code: e.code, details: e.details);
+      DynamicIconException(
+        e.message ?? e.code,
+        code: e.code,
+        details: e.details,
+      );
 
   /// Machine-readable error code (e.g. `ICON_NOT_FOUND`).
   final String? code;
