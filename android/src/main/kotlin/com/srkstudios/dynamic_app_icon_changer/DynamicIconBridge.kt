@@ -118,6 +118,7 @@ object DynamicIconBridge {
         }
 
         Log.i(TAG, "setAlternateIconName: icon changed to ${iconName ?: "default"}")
+        ActiveIconAppearance.refresh(context)
         if (relaunch) relaunchApp(activity)
     }
 
@@ -317,11 +318,16 @@ object DynamicIconBridge {
     internal fun isOwnLauncherAlias(name: String, targetActivity: String?, pkg: String): Boolean =
         targetActivity != null && name.startsWith("$pkg.")
 
-    private fun getLauncherAliases(pm: PackageManager, pkg: String): List<ActivityInfo> {
+    /** All of the app's own launcher aliases, including disabled ones. */
+    internal fun getLauncherAliases(
+        pm: PackageManager,
+        pkg: String,
+        extraFlags: Int = 0,
+    ): List<ActivityInfo> {
         val launcherIntent = Intent(Intent.ACTION_MAIN)
             .addCategory(Intent.CATEGORY_LAUNCHER)
             .setPackage(pkg)
-        return pm.queryIntentActivities(launcherIntent, PackageManager.MATCH_DISABLED_COMPONENTS)
+        return pm.queryIntentActivities(launcherIntent, PackageManager.MATCH_DISABLED_COMPONENTS or extraFlags)
             .map { it.activityInfo }
             .filter { isOwnLauncherAlias(it.name, it.targetActivity, pkg) }
     }

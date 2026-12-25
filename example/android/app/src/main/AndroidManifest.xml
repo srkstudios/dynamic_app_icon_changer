@@ -66,6 +66,9 @@
             android:icon="@mipmap/ic_launcher_blue"
             android:label="dynamic_app_icon_example"
             android:targetActivity="com.srkstudios.dynamic_app_icon_changer.IconEntryActivity">
+            <meta-data
+                android:name="com.srkstudios.dynamic_app_icon_changer.SPLASH_THEME"
+                android:resource="@style/SplashBlue" />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
@@ -80,6 +83,9 @@
             android:icon="@mipmap/ic_launcher_green"
             android:label="dynamic_app_icon_example"
             android:targetActivity="com.srkstudios.dynamic_app_icon_changer.IconEntryActivity">
+            <meta-data
+                android:name="com.srkstudios.dynamic_app_icon_changer.SPLASH_THEME"
+                android:resource="@style/SplashGreen" />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>

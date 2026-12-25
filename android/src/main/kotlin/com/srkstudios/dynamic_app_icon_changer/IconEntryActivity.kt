@@ -16,6 +16,8 @@ class IconEntryActivity : Activity() {
         super.onCreate(savedInstanceState)
         try {
             val mainActivity = MainActivityResolver.resolve(this)
+            // Covers icons changed by a schedule while the app was closed.
+            ActiveIconAppearance.applySplashTheme(this)
             if (!bringToFront(mainActivity)) startMainActivity(mainActivity)
         } finally {
             finish()

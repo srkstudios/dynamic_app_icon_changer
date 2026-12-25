@@ -182,6 +182,41 @@ The plugin picks the activity that has Flutter's `NormalTheme` meta-data, or els
 
 A value starting with a dot is resolved against the application ID, so use the full class name if your application ID differs from your code's package.
 
+### Matching the splash screen (Android 12+)
+
+This is optional. Without it, the splash screen keeps the app's normal icon. The Recents screen follows the chosen icon automatically.
+
+1. Add a style for each alternate icon in `res/values-v31/styles.xml`:
+
+```xml
+<style name="SplashBlue" parent="LaunchTheme">
+    <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_blue</item>
+</style>
+```
+
+2. Add `res/drawable/splash_blue.xml`. Android crops the splash icon to a circle, so the padding keeps the whole icon visible:
+
+```xml
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@mipmap/ic_launcher_blue"
+    android:inset="25%" />
+```
+
+3. Name the style on the alias:
+
+```xml
+<activity-alias android:name=".IconBlue" ...>
+    <meta-data
+        android:name="com.srkstudios.dynamic_app_icon_changer.SPLASH_THEME"
+        android:resource="@style/SplashBlue" />
+    <!-- intent-filter as above -->
+</activity-alias>
+```
+
+The default alias needs none.
+
+> **Known limit:** if Android closed the app in the background and it is still in Recents, reopening it can show the previous splash icon. The splash is right again the next time the app starts after being swiped away.
+
 ---
 
 ## iOS Setup

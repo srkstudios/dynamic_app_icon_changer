@@ -193,6 +193,7 @@ internal object IconStateManager {
         saveActiveIcon(context, iconName)
         restoreProtectedComponents(context)
         Log.i(TAG, "applyIcon: applied icon '$iconName'")
+        ActiveIconAppearance.refresh(context)
     }
 
     /** Resets all aliases to DEFAULT state (manifest defaults). */
@@ -211,6 +212,7 @@ internal object IconStateManager {
         saveActiveIcon(context, null)
         restoreProtectedComponents(context)
         Log.i(TAG, "resetToDefault: all ${aliasNames.size} aliases reset to DEFAULT")
+        ActiveIconAppearance.refresh(context)
     }
 
     // ── Protected Components ──────────────────────────────────────────

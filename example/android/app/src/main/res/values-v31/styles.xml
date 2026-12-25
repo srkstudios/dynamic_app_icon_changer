@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="SplashBlue" parent="LaunchTheme">
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_blue</item>
+    </style>
+    <style name="SplashGreen" parent="LaunchTheme">
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_green</item>
+    </style>
+</resources>

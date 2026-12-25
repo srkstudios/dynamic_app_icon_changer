@@ -16,6 +16,9 @@ version. The Dart methods you already call keep their names and parameters; see
   * `relaunch` restarts `MainActivity` immediately (the delayed launch was
     blocked by Android, so the app did not reopen), and is skipped when other
     screens are open.
+* **Android – Recents** now shows the chosen icon.
+* **Android – splash screen** (12+): optional `SPLASH_THEME` meta-data on an
+  alias shows that icon on the splash screen too.
 * **New – boxed logs**: set `DynamicAppIconChanger.onLog = DynamicIconLogs.boxed`
   to see each change and failure in the console, coloured by level, with a
   suggested fix for common errors. `DynamicIconLogs.plain` prints without
