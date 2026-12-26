@@ -6,8 +6,8 @@ version. The Dart methods you already call keep their names and parameters; see
 
 * **Android – other screens and components are left alone**:
   * Only the app's own launcher aliases are toggled; aliases added by
-    libraries (e.g. LeakCanary) are ignored, and saved alias names are
-    refreshed on engine attach.
+    libraries (e.g. LeakCanary) are ignored, and the alias list is
+    always read from the installed app.
   * New `IconEntryActivity`: point each alias at it so that changing the icon
     keeps the app open. Without it icons still switch, but Android closes the
     app's open screens. `MainActivity`'s `launchMode` does not need to change.
@@ -45,6 +45,11 @@ version. The Dart methods you already call keep their names and parameters; see
 * Fixes:
   * Android: release builds no longer show two launcher icons after an app
     update. The default alias is now re-enabled on update in debug builds only.
+  * Android: if an app update removes or renames the icon in use, the app goes
+    back to the default icon instead of losing its launcher icon. A schedule for
+    a removed icon is dropped.
+  * Android: the new icon is turned on before the old one is turned off (in a
+    single call on Android 13+), so an interrupted change always leaves an icon.
   * Windows: the icon is now set on the top-level window (it was sent to the
     Flutter child view, so the taskbar icon never changed), and a missing
     `.ico` reports `ICON_NOT_FOUND` instead of silently succeeding.

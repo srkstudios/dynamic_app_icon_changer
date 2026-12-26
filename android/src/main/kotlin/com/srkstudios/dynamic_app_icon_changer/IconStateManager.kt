@@ -3,7 +3,9 @@ package com.srkstudios.dynamic_app_icon_changer
 import android.content.ComponentName
 import android.content.Context
 import android.content.SharedPreferences
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
+import android.os.Build
 import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
@@ -13,7 +15,6 @@ internal object IconStateManager {
     private const val TAG = "IconStateManager"
     private const val PREFS_NAME = "com.srkstudios.dynamic_app_icon_changer"
     private const val KEY_ACTIVE_ICON = "active_icon_name"
-    private const val KEY_ALIAS_NAMES = "alias_short_names"
     private const val KEY_MAIN_ACTIVITY = "main_activity_class"
     private const val KEY_PROTECTED_COMPONENTS = "protected_components"
     private const val KEY_DEFAULT_ALIAS = "default_alias_short_name"
@@ -44,15 +45,6 @@ internal object IconStateManager {
 
     fun getActiveIcon(context: Context): String? =
         prefs(context).getString(KEY_ACTIVE_ICON, null)
-
-    fun saveAliasNames(context: Context, names: List<String>) {
-        prefs(context).edit()
-            .putStringSet(KEY_ALIAS_NAMES, names.toSet())
-            .apply()
-    }
-
-    fun getAliasNames(context: Context): Set<String> =
-        prefs(context).getStringSet(KEY_ALIAS_NAMES, emptySet()) ?: emptySet()
 
     fun saveMainActivity(context: Context, className: String) {
         prefs(context).edit()
@@ -165,30 +157,26 @@ internal object IconStateManager {
 
     /**
      * Applies a specific icon by enabling its alias and disabling all others.
-     * This is used by the schedule system and recovery — it does NOT go through
-     * the full plugin path (no blacklist check, no relaunch).
+     * This is used by the schedule system — it does NOT go through the full
+     * plugin path (no blacklist check, no relaunch).
+     *
+     * If an app update removed the icon, the schedule is dropped and the
+     * current icon is kept.
      */
     fun applyIcon(context: Context, iconName: String) {
-        val pkg = context.packageName
-        val pm = context.packageManager
-        val aliasNames = getAliasNames(context)
-
-        if (aliasNames.isEmpty()) {
-            Log.w(TAG, "applyIcon: no aliases stored, cannot apply")
+        val aliases = DynamicIconBridge.refreshAliasMetadata(context)
+        if (aliases.isEmpty()) {
+            Log.w(TAG, "applyIcon: no aliases found, cannot apply")
+            return
+        }
+        if (aliases.none { it.name == "${context.packageName}.$iconName" }) {
+            Log.w(TAG, "applyIcon: '$iconName' no longer exists, dropping its schedule")
+            DynamicIconBridge.cancelScheduleAlarms(context)
+            clearSchedule(context)
             return
         }
 
-        val targetFullName = "$pkg.$iconName"
-        for (shortName in aliasNames) {
-            val fullName = "$pkg.$shortName"
-            val component = ComponentName(pkg, fullName)
-            if (fullName == targetFullName) {
-                normalizeComponentState(pm, component, PackageManager.COMPONENT_ENABLED_STATE_ENABLED)
-            } else {
-                normalizeComponentState(pm, component, PackageManager.COMPONENT_ENABLED_STATE_DISABLED)
-            }
-        }
-
+        switchAliases(context, aliases, iconName)
         ensureMainActivityEnabled(context)
         saveActiveIcon(context, iconName)
         restoreProtectedComponents(context)
@@ -198,20 +186,13 @@ internal object IconStateManager {
 
     /** Resets all aliases to DEFAULT state (manifest defaults). */
     fun resetToDefault(context: Context) {
-        val pkg = context.packageName
-        val pm = context.packageManager
-        val aliasNames = getAliasNames(context)
+        val aliases = DynamicIconBridge.refreshAliasMetadata(context)
 
-        for (shortName in aliasNames) {
-            val fullName = "$pkg.$shortName"
-            val component = ComponentName(pkg, fullName)
-            normalizeComponentState(pm, component, PackageManager.COMPONENT_ENABLED_STATE_DEFAULT)
-        }
-
+        switchAliases(context, aliases, null)
         ensureMainActivityEnabled(context)
         saveActiveIcon(context, null)
         restoreProtectedComponents(context)
-        Log.i(TAG, "resetToDefault: all ${aliasNames.size} aliases reset to DEFAULT")
+        Log.i(TAG, "resetToDefault: all ${aliases.size} aliases reset to DEFAULT")
         ActiveIconAppearance.refresh(context)
     }
 
@@ -291,6 +272,50 @@ internal object IconStateManager {
 
     // ── Component State Helpers ───────────────────────────────────────
 
+    /**
+     * The state each alias needs so that only [target] shows, or the manifest
+     * default when [target] is `null`. [aliases] maps full class names to their
+     * manifest `enabled` value.
+     *
+     * The alias being turned on comes first, so a switch that is interrupted
+     * never leaves the app without a launcher icon.
+     */
+    internal fun planAliasStates(aliases: Map<String, Boolean>, target: String?): List<Pair<String, Int>> {
+        // Disabling everything would remove the app from the launcher.
+        require(target == null || target in aliases) { "Unknown alias: $target" }
+        return aliases.entries
+            .sortedByDescending { (name, enabled) -> if (target == null) enabled else name == target }
+            .map { (name, _) ->
+                name to when (target) {
+                    null -> PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
+                    name -> PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                    else -> PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+                }
+            }
+    }
+
+    /** Shows only [iconName], or the manifest default when `null`. */
+    fun switchAliases(context: Context, aliases: List<ActivityInfo>, iconName: String?) {
+        val pm = context.packageManager
+        val pkg = context.packageName
+        val changes = planAliasStates(aliases.associate { it.name to it.enabled }, iconName?.let { "$pkg.$it" })
+            .map { (name, state) -> ComponentName(pkg, name) to state }
+            .filter { (component, state) -> pm.getComponentEnabledSetting(component) != state }
+        if (changes.isEmpty()) return
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            Log.i(TAG, "switchAliases: " + changes.joinToString { (component, state) ->
+                "${component.shortClassName} -> ${stateName(state)}"
+            })
+            // Applies every change in one call.
+            pm.setComponentEnabledSettings(changes.map { (component, state) ->
+                PackageManager.ComponentEnabledSetting(component, state, PackageManager.DONT_KILL_APP)
+            })
+        } else {
+            for ((component, state) in changes) normalizeComponentState(pm, component, state)
+        }
+    }
+
     fun normalizeComponentState(
         pm: PackageManager,
         componentName: ComponentName,
@@ -316,43 +341,28 @@ internal object IconStateManager {
         normalizeComponentState(pm, component, PackageManager.COMPONENT_ENABLED_STATE_ENABLED)
     }
 
+    /** [saved] if the app still declares that alias, otherwise `null` (the default icon). */
+    internal fun existingIcon(saved: String?, aliasNames: Collection<String>, pkg: String): String? =
+        saved?.takeIf { "$pkg.$it" in aliasNames }
+
     fun recover(context: Context) {
-        val pkg = context.packageName
-        val pm = context.packageManager
-        val activeIcon = getActiveIcon(context)
-        val aliasNames = getAliasNames(context)
-
-        Log.d(TAG, "recover: activeIcon=${activeIcon ?: "default"}, aliasCount=${aliasNames.size}")
-
-        if (aliasNames.isEmpty()) {
-            Log.d(TAG, "recover: no aliases stored, nothing to recover")
+        // Read from the installed manifest: after an app update, the saved names
+        // still describe the previous version.
+        val aliases = DynamicIconBridge.refreshAliasMetadata(context)
+        if (aliases.isEmpty()) {
+            Log.d(TAG, "recover: no aliases found, nothing to recover")
             return
         }
 
-        for (shortName in aliasNames) {
-            val fullName = "$pkg.$shortName"
-            val component = ComponentName(pkg, fullName)
-
-            if (activeIcon == null) {
-                normalizeComponentState(
-                    pm, component,
-                    PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
-                )
-            } else {
-                if (shortName == activeIcon) {
-                    normalizeComponentState(
-                        pm, component,
-                        PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-                    )
-                } else {
-                    normalizeComponentState(
-                        pm, component,
-                        PackageManager.COMPONENT_ENABLED_STATE_DISABLED
-                    )
-                }
-            }
+        val savedIcon = getActiveIcon(context)
+        val activeIcon = existingIcon(savedIcon, aliases.map { it.name }, context.packageName)
+        Log.d(TAG, "recover: activeIcon=${activeIcon ?: "default"}, aliasCount=${aliases.size}")
+        if (activeIcon != savedIcon) {
+            Log.w(TAG, "recover: saved icon '$savedIcon' no longer exists, resetting to default")
+            saveActiveIcon(context, null)
         }
 
+        switchAliases(context, aliases, activeIcon)
         ensureMainActivityEnabled(context)
 
         // Also restore protected components during recovery
@@ -361,6 +371,6 @@ internal object IconStateManager {
         // Check if a schedule needs action (expired or needs activation)
         checkAndApplySchedule(context)
 
-        Log.i(TAG, "recover: recovery completed for ${aliasNames.size} aliases")
+        Log.i(TAG, "recover: recovery completed for ${aliases.size} aliases")
     }
 }

@@ -546,7 +546,7 @@ The plugin includes a multi-layered recovery system that runs automatically:
 1. **After every icon switch** — re-enables `MainActivity`, restores protected components
 2. **On Flutter engine attach** — runs a full state reconciliation from persisted SharedPreferences, checks active schedules
 3. **On `BOOT_COMPLETED`** — `IconStateRecoveryReceiver` restores alias states + protected components, re-registers schedule alarms (lost on reboot), checks for expired schedules
-4. **On `MY_PACKAGE_REPLACED`** — same receiver handles app updates. In debug builds only, it also re-enables the default alias so `flutter run` works (see [Troubleshooting](#troubleshooting))
+4. **On `MY_PACKAGE_REPLACED`** — same receiver handles app updates. If the update removed or renamed the icon in use, the default icon is restored. In debug builds only, it also re-enables the default alias so `flutter run` works (see [Troubleshooting](#troubleshooting))
 
 The recovery receiver has **zero Flutter dependencies** and runs before the Flutter engine starts. No manual manifest changes or receiver registration needed in consuming apps.
 

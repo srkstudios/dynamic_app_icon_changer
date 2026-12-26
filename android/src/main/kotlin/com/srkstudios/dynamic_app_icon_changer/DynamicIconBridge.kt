@@ -83,33 +83,15 @@ object DynamicIconBridge {
         }
 
         guard("ICON_CHANGE_FAILED") {
-            if (iconName == null) {
-                for (info in aliases) {
-                    IconStateManager.normalizeComponentState(
-                        pm, ComponentName(pkg, info.name),
-                        PackageManager.COMPONENT_ENABLED_STATE_DEFAULT,
-                    )
-                }
-            } else {
-                val target = "$pkg.$iconName"
-                if (aliases.none { it.name == target }) {
-                    throw DynamicIconError(
-                        "ICON_NOT_FOUND",
-                        "No activity-alias named '$iconName' was found. " +
-                            "Ensure the alias is declared in AndroidManifest.xml as " +
-                            "<activity-alias android:name=\".$iconName\" ...>.",
-                    )
-                }
-                for (info in aliases) {
-                    val component = ComponentName(pkg, info.name)
-                    val isTarget = info.name == target
-                    IconStateManager.normalizeComponentState(
-                        pm, component,
-                        if (isTarget) PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-                        else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-                    )
-                }
+            if (iconName != null && aliases.none { it.name == "$pkg.$iconName" }) {
+                throw DynamicIconError(
+                    "ICON_NOT_FOUND",
+                    "No activity-alias named '$iconName' was found. " +
+                        "Ensure the alias is declared in AndroidManifest.xml as " +
+                        "<activity-alias android:name=\".$iconName\" ...>.",
+                )
             }
+            IconStateManager.switchAliases(context, aliases, iconName)
 
             ensureMainActivityEnabled(context, pm, pkg, aliases)
             persistAliasMetadata(context, pkg, aliases)
@@ -154,7 +136,6 @@ object DynamicIconBridge {
 
             if (startAtMillis == 0L || System.currentTimeMillis() >= startAtMillis) {
                 IconStateManager.applyIcon(context, iconName)
-                persistAliasMetadata(context, pkg, aliases)
             } else {
                 scheduleAlarm(
                     context, ScheduledIconReceiver.ACTION_SCHEDULE_START,
@@ -221,7 +202,6 @@ object DynamicIconBridge {
 
     internal fun onEngineAttached(context: Context) {
         try {
-            refreshAliasMetadata(context)
             IconStateManager.recover(context)
         } catch (e: Exception) {
             Log.e(TAG, "Recovery on attach failed", e)
@@ -265,7 +245,7 @@ object DynamicIconBridge {
         }
     }
 
-    private fun cancelScheduleAlarms(context: Context) {
+    internal fun cancelScheduleAlarms(context: Context) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_NO_CREATE
         for ((action, code) in listOf(
@@ -358,7 +338,6 @@ object DynamicIconBridge {
     }
 
     private fun persistAliasMetadata(context: Context, pkg: String, aliases: List<ActivityInfo>) {
-        IconStateManager.saveAliasNames(context, aliases.map { it.name.removePrefix("$pkg.") })
         findMainActivity(context, aliases)?.let { IconStateManager.saveMainActivity(context, it) }
         // The default alias is the one declared enabled="true" in the manifest.
         aliases.firstOrNull { it.enabled }?.let {
@@ -366,8 +345,12 @@ object DynamicIconBridge {
         }
     }
 
-    // Always rewritten: older versions could have saved library aliases.
-    private fun refreshAliasMetadata(context: Context) {
+    /**
+     * Reads the installed app's own aliases and saves their metadata. Always
+     * rewritten: an app update can change them, and older versions of the plugin
+     * could have saved library aliases.
+     */
+    internal fun refreshAliasMetadata(context: Context): List<ActivityInfo> {
         val pkg = context.packageName
         val aliases = getLauncherAliases(context.packageManager, pkg)
         if (aliases.isNotEmpty()) {
@@ -375,5 +358,6 @@ object DynamicIconBridge {
         } else {
             Log.w(TAG, "refreshAliasMetadata: no aliases found")
         }
+        return aliases
     }
 }

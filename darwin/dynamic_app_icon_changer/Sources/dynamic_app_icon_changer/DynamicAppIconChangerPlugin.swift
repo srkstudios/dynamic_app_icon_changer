@@ -68,7 +68,8 @@ enum IconEngine {
         let endMillis: Int64
     }
 
-    static func nowMillis() -> Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
+    /// `nonisolated`: also called from the C exports, outside the main actor.
+    nonisolated static func nowMillis() -> Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
 
     // MARK: Icons
 
@@ -157,10 +158,14 @@ enum IconEngine {
     static func setBadge(_ count: Int64) {
         #if os(iOS)
         // Requires notification authorization (badge) to be visible.
-        UNUserNotificationCenter.current().setBadgeCount(Int(count)) { error in
-            if let error {
-                os_log(.error, log: log, "setBadge failed: %{public}@", error.localizedDescription)
+        if #available(iOS 16.0, *) {
+            UNUserNotificationCenter.current().setBadgeCount(Int(count)) { error in
+                if let error {
+                    os_log(.error, log: log, "setBadge failed: %{public}@", error.localizedDescription)
+                }
             }
+        } else {
+            UIApplication.shared.applicationIconBadgeNumber = Int(count)
         }
         #else
         NSApp.dockTile.badgeLabel = count == 0 ? nil : "\(count)"
