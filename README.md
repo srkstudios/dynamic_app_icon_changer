@@ -8,22 +8,23 @@ A Flutter plugin for changing app icons dynamically at runtime on **all 6 platfo
 - **Scheduled icon changes** with automatic reset (e.g., holiday icons)
 - **Relaunch support** — optionally restart the app after icon switch (Android)
 - Built-in state recovery on boot, app update, and engine attach (Android)
-- Protected Components API to safeguard third-party SDK components (e.g., MoEngage, Firebase)
+- Optional Protected Components API to restore component states changed by other code
 - OEM blacklist support to skip problematic Android devices
 - Badge number support (iOS + macOS dock badge + web title badge)
+- **Boxed console logs** you can turn on with one line, or forward to your own logger
 - Zero manual recovery code needed in consuming apps
 
 ## Platform Support
 
 | Feature                | Android | iOS       | macOS      | Windows   | Linux     | Web       |
 |------------------------|---------|-----------|------------|-----------|-----------|-----------|
-| Alternate icon switch  | API 21+ | iOS 10.3+ | 10.14+     | Win 10+   | GTK 3+    | All       |
-| Get current icon name  | API 21+ | iOS 10.3+ | 10.14+     | Win 10+   | GTK 3+    | All       |
-| Scheduled icon change  | API 21+ | iOS 10.3+ | 10.14+     | Win 10+   | GTK 3+    | All       |
-| Relaunch after switch  | API 21+ | --        | --         | --        | --        | --        |
-| Protected components   | API 21+ | --        | --         | --        | --        | --        |
-| OEM blacklist          | API 21+ | --        | --         | --        | --        | --        |
-| Badge number           | --      | iOS 10.3+ | 10.14+     | --        | --        | Title     |
+| Alternate icon switch  | API 24+ | iOS 15+   | 12+        | Win 10+   | GTK 3+    | All       |
+| Get current icon name  | API 24+ | iOS 15+   | 12+        | Win 10+   | GTK 3+    | All       |
+| Scheduled icon change  | API 24+ | iOS 15+   | 12+        | Win 10+   | GTK 3+    | All       |
+| Relaunch after switch  | API 24+ | --        | --         | --        | --        | --        |
+| Protected components   | API 24+ | --        | --         | --        | --        | --        |
+| OEM blacklist          | API 24+ | --        | --         | --        | --        | --        |
+| Badge number           | --      | iOS 15+   | 12+        | --        | --        | Title     |
 
 > **How icons work per platform:**
 > - **Android**: Enables/disables `<activity-alias>` entries — changes the launcher icon permanently.
@@ -41,7 +42,7 @@ Add this to your `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  dynamic_app_icon_changer: ^0.0.3
+  dynamic_app_icon_changer: ^1.0.0
 ```
 
 Then run:
@@ -49,6 +50,15 @@ Then run:
 ```bash
 flutter pub get
 ```
+
+### Upgrading from 0.0.x
+
+Apps on `^0.0.x` stay on their current version until you change the constraint to `^1.0.0`. Method names and parameters are unchanged, and saved icons and schedules use the same storage keys.
+
+1. **Check your minimum versions:** Flutter 3.35.6, Dart 3.9, iOS 15 and macOS 12.
+2. **Update error handling:** catch `DynamicIconException` instead of `PlatformException`. Every method now throws it, including the badge and getter calls.
+3. **Update your Android manifest (recommended):** set each alias's `android:targetActivity` to `com.srkstudios.dynamic_app_icon_changer.IconEntryActivity`. See [Manifest Rules](#manifest-rules).
+4. **Remove direct uses of `MethodChannelDynamicAppIconChanger`:** the class no longer exists.
 
 ---
 
@@ -85,7 +95,7 @@ android/app/src/main/res/
     <activity
         android:name=".MainActivity"
         android:exported="true"
-        android:launchMode="singleTask"
+        android:launchMode="singleTop"
         android:theme="@style/LaunchTheme"
         android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
         android:hardwareAccelerated="true"
@@ -105,7 +115,7 @@ android/app/src/main/res/
         android:exported="true"
         android:icon="@mipmap/ic_launcher"
         android:label="My App"
-        android:targetActivity=".MainActivity">
+        android:targetActivity="com.srkstudios.dynamic_app_icon_changer.IconEntryActivity">
         <intent-filter>
             <action android:name="android.intent.action.MAIN"/>
             <category android:name="android.intent.category.LAUNCHER"/>
@@ -122,7 +132,7 @@ android/app/src/main/res/
         android:exported="true"
         android:icon="@mipmap/ic_launcher_blue"
         android:label="My App"
-        android:targetActivity=".MainActivity">
+        android:targetActivity="com.srkstudios.dynamic_app_icon_changer.IconEntryActivity">
         <intent-filter>
             <action android:name="android.intent.action.MAIN"/>
             <category android:name="android.intent.category.LAUNCHER"/>
@@ -135,7 +145,7 @@ android/app/src/main/res/
         android:exported="true"
         android:icon="@mipmap/ic_launcher_green"
         android:label="My App"
-        android:targetActivity=".MainActivity">
+        android:targetActivity="com.srkstudios.dynamic_app_icon_changer.IconEntryActivity">
         <intent-filter>
             <action android:name="android.intent.action.MAIN"/>
             <category android:name="android.intent.category.LAUNCHER"/>
@@ -147,25 +157,71 @@ android/app/src/main/res/
 
 ### Manifest Rules
 
-All five rules must be followed or the plugin will not work correctly:
+Follow these rules:
 
 | Rule | What breaks if you skip it |
 |------|---------------------------|
-| `MainActivity` has **no** `LAUNCHER` intent-filter | `flutter run` / `adb am start .MainActivity` fails after any icon switch |
-| `MainActivity` uses `launchMode="singleTask"` | Tapping the new icon creates a new app instance instead of resuming |
-| `MainActivity` has **no** `taskAffinity=""` | Same new-instance problem — aliases can't find the existing task |
+| `MainActivity` has **no** `LAUNCHER` intent-filter | `flutter run` / `adb am start .MainActivity` fails after any icon switch, and a second icon stays in the launcher |
+| Each alias targets the plugin's `IconEntryActivity` | Icons still switch, but Android closes the app's open screens when the icon changes |
 | Default alias has `android:enabled="true"` | Plugin can't identify or restore the default icon |
 | All other aliases have `android:enabled="false"` | Multiple launcher icons appear simultaneously |
 
-> **Why `singleTask` instead of Flutter's default `singleTop`?**
+> **Why `IconEntryActivity`?**
 >
-> Activity-aliases inherit both `launchMode` and `taskAffinity` from their `targetActivity`. With `singleTask`, when any alias is tapped Android searches for an existing task whose affinity matches the package name (the default), finds the running app, and brings it to the foreground. Flutter's default (`singleTop` + `taskAffinity=""`) is **incompatible** with dynamic icons because aliases with no affinity always spawn a new task.
+> Android closes an app's screens when the alias that opened them is disabled. `IconEntryActivity` is a screen-less activity inside the plugin that opens `MainActivity` by its own name, so the running app does not depend on any alias. You don't need to declare it, and `MainActivity`'s `launchMode` does not need to change.
+
+#### Finding `MainActivity`
+
+The plugin picks the activity that has Flutter's `NormalTheme` meta-data, or else the one named `MainActivity`. If neither rule matches exactly one activity, name it inside `<application>`:
+
+```xml
+<meta-data
+    android:name="com.srkstudios.dynamic_app_icon_changer.MAIN_ACTIVITY"
+    android:value="com.example.app.MainActivity" />
+```
+
+A value starting with a dot is resolved against the application ID, so use the full class name if your application ID differs from your code's package.
+
+### Matching the splash screen (Android 12+)
+
+This is optional. Without it, the splash screen keeps the app's normal icon. The Recents screen follows the chosen icon automatically.
+
+1. Add a style for each alternate icon in `res/values-v31/styles.xml`:
+
+```xml
+<style name="SplashBlue" parent="LaunchTheme">
+    <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_blue</item>
+</style>
+```
+
+2. Add `res/drawable/splash_blue.xml`. Android crops the splash icon to a circle, so the padding keeps the whole icon visible:
+
+```xml
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@mipmap/ic_launcher_blue"
+    android:inset="25%" />
+```
+
+3. Name the style on the alias:
+
+```xml
+<activity-alias android:name=".IconBlue" ...>
+    <meta-data
+        android:name="com.srkstudios.dynamic_app_icon_changer.SPLASH_THEME"
+        android:resource="@style/SplashBlue" />
+    <!-- intent-filter as above -->
+</activity-alias>
+```
+
+The default alias needs none.
+
+> **Known limit:** if Android closed the app in the background and it is still in Recents, reopening it can show the previous splash icon. The splash is right again the next time the app starts after being swiped away.
 
 ---
 
 ## iOS Setup
 
-On iOS, dynamic icon switching uses `UIApplication.setAlternateIconName` (iOS 10.3+).
+On iOS, dynamic icon switching uses `UIApplication.setAlternateIconName` (iOS 15+  ).
 
 ### Step 1: Add icon files
 
@@ -320,16 +376,16 @@ await DynamicAppIconChanger.setAlternateIconName(null);
 
 ### Relaunch after icon switch (Android only)
 
-By default, the launcher may take a few seconds to reflect the new icon. Pass `relaunch: true` to kill and restart the app immediately so the change is visible right away:
+Pass `relaunch: true` to restart the app's `MainActivity` right after the icon changes:
 
 ```dart
 await DynamicAppIconChanger.setAlternateIconName(
   'IconBlue',
-  relaunch: true, // App restarts after ~500ms
+  relaunch: true, // MainActivity restarts immediately
 );
 ```
 
-> **Note:** This finishes the current activity and relaunches via `AlarmManager`. The user will briefly see the app close and reopen. On iOS this parameter is ignored.
+> **Note:** `MainActivity` is restarted immediately in a fresh task. If other screens are open in the same task, the relaunch is skipped to keep them open; the icon still changes. Each alias must target `IconEntryActivity` (see [Manifest Rules](#manifest-rules)); otherwise Android can close the app instead of restarting it. On iOS this parameter is ignored.
 
 ### OEM blacklist (Android only)
 
@@ -433,7 +489,7 @@ await DynamicAppIconChanger.cancelScheduledIcon(resetToDefault: false);
 3. `AlarmManager` fires `ACTION_SCHEDULE_START` → icon changes (Android)
 4. `AlarmManager` fires `ACTION_SCHEDULE_END` → icon resets to default
 5. On reboot → `IconStateRecoveryReceiver` re-registers alarms and checks for expired schedules
-6. On app update → recovery runs + default alias re-enabled for `flutter run`
+6. On app update → recovery runs (debug builds also re-enable the default alias for `flutter run`)
 
 Only one schedule can be active at a time. Calling `scheduleAlternateIcon()` again replaces any existing schedule.
 
@@ -441,19 +497,11 @@ Only one schedule can be active at a time. Calling `scheduleAlternateIcon()` aga
 
 ## Protected Components (Android)
 
-### The Problem
+The plugin only changes the app's own icon aliases (and keeps `MainActivity` enabled), so registering protected components is optional. It is only useful when something else changes the enabled state of a component, such as a third-party SDK or a leftover alias from a previous build.
 
-When the plugin toggles activity-alias states to change the launcher icon, Android's `PackageManager` can inadvertently disrupt the enabled state of other components declared in the manifest. This breaks third-party SDK features like:
+### Usage
 
-- **MoEngage PushTracker** — notification taps stop opening the app
-- **Firebase messaging components** — push notifications fail
-- **Legacy activity-aliases** — leftover aliases from previous builds get re-enabled
-
-Previously, apps had to write manual recovery classes with `BroadcastReceiver` to fix this on every boot and app update. **This plugin handles it automatically.**
-
-### The Solution
-
-Register components that need protection, and the plugin ensures they stay in the correct state:
+Register the components and the plugin restores them to the states you choose:
 
 ```dart
 await DynamicAppIconChanger.registerProtectedComponents([
@@ -476,7 +524,7 @@ Call this once at app startup (e.g., in your `main()` or root widget's `initStat
 |---------|-------------|
 | Every icon switch | Protected components are restored immediately after alias toggle |
 | Device reboot | `IconStateRecoveryReceiver` restores all states (auto-registered via manifest merger) |
-| App update | Same receiver triggers on `MY_PACKAGE_REPLACED` |
+| App update | Same receiver triggers on `MY_PACKAGE_REPLACED` (debug builds also re-enable the default alias) |
 | Flutter engine attach | Recovery runs as a safety net on every app launch |
 
 ### ComponentState values
@@ -498,7 +546,7 @@ The plugin includes a multi-layered recovery system that runs automatically:
 1. **After every icon switch** — re-enables `MainActivity`, restores protected components
 2. **On Flutter engine attach** — runs a full state reconciliation from persisted SharedPreferences, checks active schedules
 3. **On `BOOT_COMPLETED`** — `IconStateRecoveryReceiver` restores alias states + protected components, re-registers schedule alarms (lost on reboot), checks for expired schedules
-4. **On `MY_PACKAGE_REPLACED`** — same receiver handles app updates + re-enables default alias for `flutter run` compatibility
+4. **On `MY_PACKAGE_REPLACED`** — same receiver handles app updates. If the update removed or renamed the icon in use, the default icon is restored. In debug builds only, it also re-enables the default alias so `flutter run` works (see [Troubleshooting](#troubleshooting))
 
 The recovery receiver has **zero Flutter dependencies** and runs before the Flutter engine starts. No manual manifest changes or receiver registration needed in consuming apps.
 
@@ -528,10 +576,61 @@ try {
 | `INVALID_SCHEDULE` | `endAt` is in the past, or `endAt` is before `startAt` |
 | `SCHEDULE_FAILED` | An exception occurred while setting up the schedule |
 | `CANCEL_SCHEDULE_FAILED` | An exception occurred while cancelling the schedule |
+| `GET_SCHEDULE_FAILED` | Reading the persisted schedule failed (Android) |
+| `REGISTER_COMPONENTS_FAILED` | Saving protected components failed (Android) |
+| `UNAVAILABLE` | Desktop: the plugin is not attached to a window yet |
+| `UNSUPPORTED_PLATFORM` | No implementation is registered for this platform |
+
+Every method throws `DynamicIconException` (never a raw `PlatformException` or
+JNI exception); `details` carries extra native information when available.
+
+---
+
+## Logs
+
+Logs are off by default. Turn them on before `runApp`:
+
+```dart
+DynamicAppIconChanger.onLog = DynamicIconLogs.boxed;
+```
+
+```
+┌─ Dynamic App Icon ─────────────────────────────────── INFO
+│ ✅ Icon changed
+│ Default → IconBlue
+│ Android · 23:04:18
+└───────────────────────────────────────────────────────────
+
+┌─ Dynamic App Icon ────────────────────────────────── ERROR
+│ ❌ Icon change failed
+│ ICON_NOT_FOUND
+│ No activity-alias named 'IconPink' was found.
+│ 🔧 Fix: declare it as an <activity-alias> in
+│ AndroidManifest.xml
+│ Android · 23:04:18
+└───────────────────────────────────────────────────────────
+```
+
+Boxes are coloured by level on Android, Windows and Linux: green for info, yellow for warnings, red for errors. iOS, macOS and web are plain, because their consoles often show colour codes as text. Use `DynamicIconLogs.plain` to turn colour off everywhere, which is useful if Logcat shows the codes.
+
+To log only while developing, use `if (kDebugMode)`. To use another logger, pass your own function:
+
+```dart
+DynamicAppIconChanger.onLog = (entry) => myLogger.log(entry.toString());
+```
+
+Each `DynamicIconLog` has a `level`, `title`, `message`, `code`, `fix`, `platform` and `time`. Logs cover the calls your app makes. Work done by native code on its own, such as a scheduled change while the app is closed, only appears in the system log (Logcat or Console).
 
 ---
 
 ## Troubleshooting
+
+### iOS release build: `Failed to lookup symbol 'dai_free'`
+
+With Swift Package Manager or static CocoaPods linking, the plugin's C
+functions live in your app binary and Dart finds them with `dlsym`. If Xcode
+strips all symbols from release builds, set **Runner → Build Settings → Strip
+Style** to **Non-Global Symbols**.
 
 ### "Activity class does not exist" when running `flutter run`
 
@@ -540,7 +639,7 @@ After switching icons, `flutter run` fails with:
 Error: Activity class {com.example.app/com.example.app.MainActivity} does not exist.
 ```
 
-**Fix:** `MainActivity` must have **no LAUNCHER intent-filter** and must never be disabled. Follow the manifest setup above. The plugin automatically re-enables the default alias on `MY_PACKAGE_REPLACED` (triggered by every `flutter run` install) to prevent this error.
+**Fix:** `MainActivity` must have **no LAUNCHER intent-filter** and must never be disabled. Follow the manifest setup above. In debug builds only, the plugin re-enables the default alias on `MY_PACKAGE_REPLACED` (triggered by every `flutter run` install) to prevent this error. After an icon switch, `flutter run --release` or `--profile` may fail to open the app; in that case, tap its icon.
 
 If you're already in this state, re-enable it manually:
 
@@ -548,9 +647,15 @@ If you're already in this state, re-enable it manually:
 adb shell pm enable com.your.package/.MainActivity
 ```
 
-### Tapping the new icon opens a second copy of the app
+### Two app icons appear (Android)
 
-**Fix:** Change `MainActivity` to use `launchMode="singleTask"` and remove `taskAffinity=""`. See the [Manifest Rules](#manifest-rules) section.
+- `MainActivity` still has a `LAUNCHER` intent-filter.
+- More than one alias has `android:enabled="true"`.
+- Version 0.0.x showed both icons after an app update until the app was opened (fixed in 1.0.0).
+
+### The app closes when the icon changes (Android)
+
+**Fix:** set each alias's `android:targetActivity` to `com.srkstudios.dynamic_app_icon_changer.IconEntryActivity`. See [Manifest Rules](#manifest-rules).
 
 ### Icon doesn't change on Android
 
@@ -571,14 +676,14 @@ The iOS schedule check runs on foreground entry. If the app isn't opened after t
 
 ### Notifications stop working after icon switch (Android)
 
-Third-party notification components (e.g., MoEngage PushTracker) can get disrupted by alias state changes. **Use `registerProtectedComponents()`** to keep them in the correct state. See [Protected Components](#protected-components-android).
+The plugin does not change third-party components. If something else in your app disables one (for example MoEngage PushTracker), `registerProtectedComponents()` can restore it. See [Protected Components](#protected-components-android).
 
 ---
 
 ## Notes and Caveats
 
 - **iOS system alert:** iOS always shows a confirmation dialog when changing icons. This cannot be suppressed.
-- **Android launcher delay:** The launcher may take a few seconds to reflect the new icon. Use `relaunch: true` to force an immediate restart.
+- **Android launcher delay:** The launcher may take a few seconds to reflect the new icon.
 - **Pre-bundled icons only:** You cannot download and set arbitrary icons at runtime. All icons must be included in the app bundle at build time.
 - **Android OEM quirks:** Some OEM launchers may not reflect the change correctly. Use `blacklistedBrands` to skip problematic devices.
 - **Badge numbers:** Only supported on iOS. On Android, `setBadgeNumber` is a no-op and `badgeNumber` always returns 0.

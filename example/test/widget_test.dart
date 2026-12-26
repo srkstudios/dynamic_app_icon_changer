@@ -1,27 +1,38 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
-import 'package:flutter/material.dart';
+import 'package:dynamic_app_icon_changer/dynamic_app_icon_changer_platform_interface.dart';
+import 'package:dynamic_app_icon_changer_example/main.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:dynamic_app_icon_changer_example/main.dart';
+class _FakePlatform extends DynamicAppIconChangerPlatform {
+  @override
+  Future<bool> supportsAlternateIcons() async => true;
+
+  @override
+  Future<String?> getAlternateIconName() async => 'IconBlue';
+}
 
 void main() {
-  testWidgets('Verify Platform version', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  testWidgets('shows a ready status when the platform is supported', (
+    tester,
+  ) async {
+    final original = DynamicAppIconChangerPlatform.instance;
+    addTearDown(() => DynamicAppIconChangerPlatform.instance = original);
+    DynamicAppIconChangerPlatform.instance = _FakePlatform();
 
-    // Verify that platform version is retrieved.
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+
     expect(
-      find.byWidgetPredicate(
-        (Widget widget) =>
-            widget is Text && widget.data!.startsWith('Running on:'),
-      ),
+      find.textContaining('Ready. Supports alternate icons: true'),
       findsOneWidget,
     );
+  });
+
+  testWidgets('shows an error status when the platform is unsupported', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Error loading state'), findsOneWidget);
   });
 }

@@ -1,7 +1,8 @@
 import 'package:flutter/foundation.dart'
     show defaultTargetPlatform, kIsWeb, TargetPlatform;
+// The replacement, material_ui, does not support Flutter 3.35.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:dynamic_app_icon_changer/dynamic_app_icon_changer.dart';
 
 /// Web-safe platform checks (`dart:io`'s `Platform` throws on web).
@@ -10,6 +11,7 @@ bool get _isAndroid =>
 bool get _isIOS => !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
 
 void main() {
+  DynamicAppIconChanger.onLog = DynamicIconLogs.boxed;
   runApp(const MyApp());
 }
 
@@ -20,10 +22,7 @@ class MyApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Dynamic Icon Changer Demo',
-      theme: ThemeData(
-        colorSchemeSeed: Colors.deepPurple,
-        useMaterial3: true,
-      ),
+      theme: ThemeData(colorSchemeSeed: Colors.deepPurple, useMaterial3: true),
       home: const HomePage(),
     );
   }
@@ -92,7 +91,7 @@ class _HomePageState extends State<HomePage> {
         _badgeNumber = badge;
         _statusMessage = 'Ready. Supports alternate icons: $supports';
       });
-    } on PlatformException catch (e) {
+    } on DynamicIconException catch (e) {
       if (!mounted) return;
       setState(() {
         _statusMessage = 'Error loading state: ${e.message}';
@@ -150,7 +149,7 @@ class _HomePageState extends State<HomePage> {
         _badgeNumber = current;
         _statusMessage = 'Badge set to $count';
       });
-    } on PlatformException catch (e) {
+    } on DynamicIconException catch (e) {
       if (!mounted) return;
       _showError('Failed to set badge: ${e.message}');
     }
@@ -159,10 +158,7 @@ class _HomePageState extends State<HomePage> {
   void _showError(String message) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: Colors.red.shade700,
-      ),
+      SnackBar(content: Text(message), backgroundColor: Colors.red.shade700),
     );
   }
 
@@ -205,8 +201,8 @@ class _HomePageState extends State<HomePage> {
                   Text(
                     _statusMessage,
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: Theme.of(context).colorScheme.outline,
-                        ),
+                      color: Theme.of(context).colorScheme.outline,
+                    ),
                   ),
                 ],
               ),
@@ -336,8 +332,7 @@ class _IconButton extends StatelessWidget {
       style: FilledButton.styleFrom(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         side: isActive
-            ? BorderSide(
-                color: Theme.of(context).colorScheme.primary, width: 2)
+            ? BorderSide(color: Theme.of(context).colorScheme.primary, width: 2)
             : null,
       ),
       child: Row(

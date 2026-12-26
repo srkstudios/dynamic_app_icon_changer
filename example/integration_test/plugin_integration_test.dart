@@ -48,8 +48,9 @@ void main() {
       expect(iconName, equals('IconGreen'));
     });
 
-    testWidgets('switch to Blue then Green, verify only Green is active',
-        (tester) async {
+    testWidgets('switch to Blue then Green, verify only Green is active', (
+      tester,
+    ) async {
       await DynamicAppIconChanger.setAlternateIconName('IconBlue');
       await DynamicAppIconChanger.setAlternateIconName('IconGreen');
       final iconName = await DynamicAppIconChanger.alternateIconName;
@@ -86,8 +87,9 @@ void main() {
       await DynamicAppIconChanger.setAlternateIconName(null);
     });
 
-    testWidgets('setAlternateIconName with relaunch=false does not throw',
-        (tester) async {
+    testWidgets('setAlternateIconName with relaunch=false does not throw', (
+      tester,
+    ) async {
       await DynamicAppIconChanger.setAlternateIconName(
         'IconBlue',
         relaunch: false,
@@ -107,8 +109,7 @@ void main() {
       await DynamicAppIconChanger.setAlternateIconName(null);
     });
 
-    testWidgets('setting a non-existent icon name throws',
-        (tester) async {
+    testWidgets('setting a non-existent icon name throws', (tester) async {
       expect(
         () => DynamicAppIconChanger.setAlternateIconName('NonExistentIcon'),
         throwsA(isA<DynamicIconException>()),
@@ -123,8 +124,9 @@ void main() {
       await DynamicAppIconChanger.setAlternateIconName(null);
     });
 
-    testWidgets('blacklisting a non-matching brand allows the change',
-        (tester) async {
+    testWidgets('blacklisting a non-matching brand allows the change', (
+      tester,
+    ) async {
       if (!Platform.isAndroid) return;
 
       await DynamicAppIconChanger.setAlternateIconName(
@@ -168,8 +170,9 @@ void main() {
       ]);
     });
 
-    testWidgets('registering multiple components with different states',
-        (tester) async {
+    testWidgets('registering multiple components with different states', (
+      tester,
+    ) async {
       if (!Platform.isAndroid) return;
 
       await DynamicAppIconChanger.registerProtectedComponents([
@@ -189,26 +192,27 @@ void main() {
     });
 
     testWidgets(
-        'icon switch after registering protected components does not throw',
-        (tester) async {
-      if (!Platform.isAndroid) return;
+      'icon switch after registering protected components does not throw',
+      (tester) async {
+        if (!Platform.isAndroid) return;
 
-      await DynamicAppIconChanger.registerProtectedComponents([
-        const ProtectedComponent(
-          className: 'com.example.test.FakeComponent',
-          desiredState: ComponentState.enabled,
-        ),
-      ]);
+        await DynamicAppIconChanger.registerProtectedComponents([
+          const ProtectedComponent(
+            className: 'com.example.test.FakeComponent',
+            desiredState: ComponentState.enabled,
+          ),
+        ]);
 
-      // Switch icon — the plugin should toggle aliases AND restore protected
-      // components without throwing.
-      await DynamicAppIconChanger.setAlternateIconName('IconBlue');
-      final iconName = await DynamicAppIconChanger.alternateIconName;
-      expect(iconName, equals('IconBlue'));
+        // Switch icon — the plugin should toggle aliases AND restore protected
+        // components without throwing.
+        await DynamicAppIconChanger.setAlternateIconName('IconBlue');
+        final iconName = await DynamicAppIconChanger.alternateIconName;
+        expect(iconName, equals('IconBlue'));
 
-      // Restore default
-      await DynamicAppIconChanger.setAlternateIconName(null);
-    });
+        // Restore default
+        await DynamicAppIconChanger.setAlternateIconName(null);
+      },
+    );
   });
 
   // ── Scheduled icon ──────────────────────────────────────────────────
@@ -249,8 +253,9 @@ void main() {
       );
     });
 
-    testWidgets('schedule with future start does not change icon immediately',
-        (tester) async {
+    testWidgets('schedule with future start does not change icon immediately', (
+      tester,
+    ) async {
       // First ensure we're on default
       await DynamicAppIconChanger.setAlternateIconName(null);
 
@@ -283,7 +288,10 @@ void main() {
       );
 
       // Should be active
-      expect(await DynamicAppIconChanger.alternateIconName, equals('IconGreen'));
+      expect(
+        await DynamicAppIconChanger.alternateIconName,
+        equals('IconGreen'),
+      );
 
       // Cancel and reset
       await DynamicAppIconChanger.cancelScheduledIcon();
@@ -292,8 +300,9 @@ void main() {
       expect(await DynamicAppIconChanger.activeSchedule, isNull);
     });
 
-    testWidgets('cancelScheduledIcon with resetToDefault=false keeps icon',
-        (tester) async {
+    testWidgets('cancelScheduledIcon with resetToDefault=false keeps icon', (
+      tester,
+    ) async {
       final endAt = DateTime.now().add(const Duration(hours: 1));
 
       await DynamicAppIconChanger.scheduleAlternateIcon(
@@ -357,24 +366,26 @@ void main() {
       final schedule = await DynamicAppIconChanger.activeSchedule;
       expect(schedule, isNotNull);
       expect(schedule!.iconName, equals('IconGreen'));
-      expect(await DynamicAppIconChanger.alternateIconName, equals('IconGreen'));
+      expect(
+        await DynamicAppIconChanger.alternateIconName,
+        equals('IconGreen'),
+      );
     });
   });
 
   // ── Badge number (iOS only) ─────────────────────────────────────────
 
   group('badge number', () {
-    testWidgets('setBadgeNumber and getBadgeNumber round-trip',
-        (tester) async {
-      if (!Platform.isIOS) {
-        // On Android, badge is a no-op — just verify it doesn't throw
+    testWidgets('setBadgeNumber and getBadgeNumber round-trip', (tester) async {
+      if (!Platform.isIOS && !Platform.isMacOS) {
+        // Badges are a no-op on Android/Windows/Linux — verify it doesn't throw
         await DynamicAppIconChanger.setBadgeNumber(5);
         final badge = await DynamicAppIconChanger.badgeNumber;
-        expect(badge, equals(0)); // always 0 on Android
+        expect(badge, equals(0)); // always 0 without badge support
         return;
       }
 
-      // iOS: set and read back
+      // iOS (icon badge) / macOS (Dock badge): set and read back
       await DynamicAppIconChanger.setBadgeNumber(7);
       final badge = await DynamicAppIconChanger.badgeNumber;
       expect(badge, equals(7));
@@ -400,7 +411,10 @@ void main() {
 
       // Switch to Green
       await DynamicAppIconChanger.setAlternateIconName('IconGreen');
-      expect(await DynamicAppIconChanger.alternateIconName, equals('IconGreen'));
+      expect(
+        await DynamicAppIconChanger.alternateIconName,
+        equals('IconGreen'),
+      );
 
       // Restore default
       await DynamicAppIconChanger.setAlternateIconName(null);
@@ -422,7 +436,10 @@ void main() {
 
       // Manual switch to Green
       await DynamicAppIconChanger.setAlternateIconName('IconGreen');
-      expect(await DynamicAppIconChanger.alternateIconName, equals('IconGreen'));
+      expect(
+        await DynamicAppIconChanger.alternateIconName,
+        equals('IconGreen'),
+      );
 
       // Restore default
       await DynamicAppIconChanger.setAlternateIconName(null);

@@ -34,3 +34,6 @@ migrate_working_dir/
 
 # Local Claude Code settings
 .claude/settings.local.json
+
+# FVM Version Cache
+.fvm/
